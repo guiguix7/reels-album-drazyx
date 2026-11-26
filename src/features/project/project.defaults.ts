@@ -87,6 +87,8 @@ export const DEFAULT_PROJECT: ProjectConfig = {
   },
   storyboard: createDefaultStoryboard(),
   elements: [],
+  // Vazio: cada proporção é semeada a partir da composição atual na primeira troca.
+  elementsByAspect: {},
 }
 
 /** Valores padrão de cena por template — usado no botão "restaurar preset". */

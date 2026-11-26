@@ -1,4 +1,5 @@
 import type { CompositionElement } from '../project/project.types'
+import { normalizeCompositionElements } from './composition.defaults'
 
 const STORAGE_KEY = 'drazyx.composition-presets.v1'
 
@@ -32,14 +33,17 @@ export function loadCompositionPresets(): CompositionPreset[] {
     if (!raw) return []
     const parsed: unknown = JSON.parse(raw)
     if (!Array.isArray(parsed)) return []
-    return parsed.filter(
-      (preset): preset is CompositionPreset =>
-        isRecord(preset) &&
-        typeof preset.id === 'string' &&
-        typeof preset.name === 'string' &&
-        Array.isArray(preset.elements) &&
-        preset.elements.every(isValidElement),
-    )
+    return parsed
+      .filter(
+        (preset): preset is CompositionPreset =>
+          isRecord(preset) &&
+          typeof preset.id === 'string' &&
+          typeof preset.name === 'string' &&
+          Array.isArray(preset.elements) &&
+          preset.elements.every(isValidElement),
+      )
+      // Presets antigos não têm os campos novos: completa sem perder valores.
+      .map((preset) => ({ ...preset, elements: normalizeCompositionElements(preset.elements) }))
   } catch {
     return []
   }
@@ -95,6 +99,6 @@ export function parseCompositionFile(text: string): { name: string; elements: Co
   }
   return {
     name: typeof raw.name === 'string' && raw.name.trim() ? raw.name.trim() : 'Composição importada',
-    elements: raw.elements,
+    elements: normalizeCompositionElements(raw.elements),
   }
 }
