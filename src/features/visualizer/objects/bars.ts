@@ -1,7 +1,8 @@
 import * as THREE from 'three'
 
 /**
- * Barras de espectro via InstancedMesh — uma draw call, sem alocação por frame.
+ * Barras de espectro 2D via InstancedMesh — uma draw call, sem alocação por
+ * frame e sem profundidade (PlaneGeometry, não caixas extrudadas).
  * Orientação: 'row' (cresce para cima, ao longo de x) ou 'column' (cresce para a direita, ao longo de y).
  */
 export class FFTBars {
@@ -30,8 +31,10 @@ export class FFTBars {
     this.gap = options.gap
     this.colorA = new THREE.Color(options.colorA)
     this.colorB = new THREE.Color(options.colorB)
-    const geometry = new THREE.BoxGeometry(1, 1, 1)
-    const material = new THREE.MeshBasicMaterial({ transparent: true, toneMapped: false })
+    // Plano sem profundidade: o espectro é 2D e chapado. BoxGeometry criava
+    // barras extrudadas com leitura 3D, que não é a direção visual do produto.
+    const geometry = new THREE.PlaneGeometry(1, 1)
+    const material = new THREE.MeshBasicMaterial({ transparent: true, toneMapped: false, depthWrite: false })
     this.mesh = new THREE.InstancedMesh(geometry, material, this.count)
     this.mesh.renderOrder = 20
     // Cores por instância (gradiente fixo pelo índice).
@@ -146,8 +149,8 @@ export class SpectrumRing {
 
   constructor(count: number, options: { radius: number; thickness: number; color: string }) {
     this.count = Math.max(8, Math.round(count))
-    const geometry = new THREE.BoxGeometry(1, 1, 1)
-    const material = new THREE.MeshBasicMaterial({ color: new THREE.Color(options.color), transparent: true, toneMapped: false })
+    const geometry = new THREE.PlaneGeometry(1, 1)
+    const material = new THREE.MeshBasicMaterial({ color: new THREE.Color(options.color), transparent: true, toneMapped: false, depthWrite: false })
     this.mesh = new THREE.InstancedMesh(geometry, material, this.count)
     this.mesh.renderOrder = 18
     void options.radius
