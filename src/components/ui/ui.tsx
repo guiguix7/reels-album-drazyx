@@ -1,4 +1,4 @@
-import { useId } from 'react'
+import { useEffect, useId, useState } from 'react'
 import type { CSSProperties, ReactNode } from 'react'
 import styles from './ui.module.css'
 
@@ -71,6 +71,70 @@ export function Slider({
         </p>
       ) : null}
     </div>
+  )
+}
+
+export function NumberField({
+  label,
+  value,
+  onChange,
+  min = -100000,
+  max = 100000,
+  step = 1,
+  suffix,
+  hint,
+}: {
+  label: string
+  value: number
+  onChange: (value: number) => void
+  min?: number
+  max?: number
+  step?: number
+  suffix?: string
+  hint?: string
+}): JSX.Element {
+  const hintId = useId()
+  const decimals = step < 0.1 ? 2 : step < 1 ? 1 : 0
+  const format = (next: number): string =>
+    Number.isFinite(next) ? next.toFixed(decimals).replace(/\.0+$/, '') : '0'
+  const [draft, setDraft] = useState(() => format(value))
+
+  // Sincroniza com o store sem reformatar enquanto o campo está em edição.
+  useEffect(() => {
+    setDraft(format(value))
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [value])
+
+  return (
+    <label className={styles.numberField}>
+      <span className={styles.numberFieldLabel}>{label}</span>
+      <span className={styles.numberControl}>
+        <input
+          type="number"
+          inputMode="decimal"
+          className={styles.numberFieldInput}
+          value={draft}
+          min={min}
+          max={max}
+          step={step}
+          aria-label={label}
+          aria-describedby={hint ? hintId : undefined}
+          onChange={(event) => {
+            const raw = event.target.value
+            setDraft(raw)
+            const parsed = Number.parseFloat(raw.replace(',', '.'))
+            if (Number.isFinite(parsed)) onChange(Math.min(max, Math.max(min, parsed)))
+          }}
+          onBlur={() => setDraft(format(value))}
+        />
+        {suffix ? <span className={styles.numberSuffix}>{suffix}</span> : null}
+      </span>
+      {hint ? (
+        <span className={styles.numberHint} id={hintId}>
+          {hint}
+        </span>
+      ) : null}
+    </label>
   )
 }
 

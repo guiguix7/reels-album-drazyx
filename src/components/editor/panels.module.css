@@ -882,7 +882,34 @@
 .compAddRow {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: 6px;
+}
+
+.formatBar {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 10px;
+  border: 1px solid var(--surface-line);
+  border-radius: var(--radius-s);
+  background: rgba(184, 77, 255, 0.04);
+}
+
+.formatBar strong {
+  color: var(--text);
+}
+
+.transformGrid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.alignRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
 }
 
 .compLayerList {

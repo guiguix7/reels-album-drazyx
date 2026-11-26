@@ -1,6 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
 import { useProjectStore } from '../../features/project/project.store'
-import type { CompositionElement, CompositionElementType } from '../../features/project/project.types'
+import type {
+  AspectRatioId,
+  CompositionElement,
+  CompositionElementType,
+  CompositionFrequencyRange,
+} from '../../features/project/project.types'
 import { ELEMENT_TYPE_LABELS } from '../../features/composition/composition.defaults'
 import {
   loadCompositionPresets,
@@ -10,14 +15,31 @@ import {
   serializeComposition,
 } from '../../features/composition/composition.presets'
 import type { CompositionPreset } from '../../features/composition/composition.presets'
-import { Button, ColorField, Notice, Panel, Select, Slider, TextInput, Toggle } from '../ui/ui'
+import { Button, ColorField, Notice, NumberField, Panel, Select, Slider, TextInput, Toggle } from '../ui/ui'
 import styles from './panels.module.css'
 
-const TYPE_ORDER: CompositionElementType[] = ['text', 'artwork', 'shape', 'waveform', 'progress', 'player']
+const TYPE_ORDER: CompositionElementType[] = [
+  'text',
+  'artwork',
+  'shape',
+  'waveform',
+  'spectrum',
+  'progress',
+  'player',
+]
 
-const FONT_OPTIONS: Array<{ value: 'title' | 'ui'; label: string }> = [
+const ASPECT_LABELS: Record<AspectRatioId, string> = {
+  '9:16': '9:16 Reels',
+  '1:1': '1:1 Feed',
+  '16:9': '16:9 Wide',
+}
+const OTHER_ASPECTS: AspectRatioId[] = ['9:16', '1:1', '16:9']
+
+const FONT_OPTIONS: Array<{ value: 'title' | 'ui' | 'serif' | 'mono'; label: string }> = [
   { value: 'title', label: 'Título / display' },
   { value: 'ui', label: 'Interface' },
+  { value: 'serif', label: 'Serifada' },
+  { value: 'mono', label: 'Monoespaçada' },
 ]
 
 const WEIGHT_OPTIONS: Array<{ value: '400' | '500' | '600' | '700'; label: string }> = [
@@ -39,6 +61,18 @@ const MOTION_OPTIONS: Array<{ value: 'none' | 'float' | 'pulse'; label: string }
   { value: 'pulse', label: 'Pulsar com graves' },
 ]
 
+const FIT_OPTIONS: Array<{ value: 'cover' | 'contain'; label: string }> = [
+  { value: 'cover', label: 'Cobrir (recorta)' },
+  { value: 'contain', label: 'Conter (inteira)' },
+]
+
+const FREQUENCY_OPTIONS: Array<{ value: CompositionFrequencyRange; label: string }> = [
+  { value: 'full', label: 'Espectro completo' },
+  { value: 'bass', label: 'Graves' },
+  { value: 'mid', label: 'Médios' },
+  { value: 'treble', label: 'Agudos' },
+]
+
 function downloadText(fileName: string, text: string): void {
   const blob = new Blob([text], { type: 'application/json' })
   const url = URL.createObjectURL(blob)
@@ -51,6 +85,8 @@ function downloadText(fileName: string, text: string): void {
 
 export function CompositionPanel(): JSX.Element {
   const elements = useProjectStore((s) => s.config.elements)
+  const elementsByAspect = useProjectStore((s) => s.config.elementsByAspect)
+  const aspect = useProjectStore((s) => s.config.aspectRatio)
   const type = useProjectStore((s) => s.config.type)
   const selectedId = useProjectStore((s) => s.selectedElementId)
   const addElement = useProjectStore((s) => s.addElement)
@@ -60,6 +96,9 @@ export function CompositionPanel(): JSX.Element {
   const moveElementLayer = useProjectStore((s) => s.moveElementLayer)
   const replaceElements = useProjectStore((s) => s.replaceElements)
   const clearElements = useProjectStore((s) => s.clearElements)
+  const resetElement = useProjectStore((s) => s.resetElement)
+  const copyCompositionTo = useProjectStore((s) => s.copyCompositionTo)
+  const resetCompositionForAspect = useProjectStore((s) => s.resetCompositionForAspect)
   const selectElement = useProjectStore((s) => s.selectElement)
 
   const [presets, setPresets] = useState<CompositionPreset[]>([])
@@ -114,10 +153,61 @@ export function CompositionPanel(): JSX.Element {
     if (selected) updateElement(selected.id, next)
   }
 
+  /** Redimensionar com proporção travada ajusta o outro eixo junto. */
+  const patchSize = (next: Partial<CompositionElement>): void => {
+    if (!selected) return
+    let patchValue = next
+    if (selected.lockAspect && selected.width > 0 && selected.height > 0) {
+      const ratio = selected.height / selected.width
+      if (next.width !== undefined && next.height === undefined) {
+        patchValue = { ...next, height: Math.max(0.5, next.width * ratio) }
+      } else if (next.height !== undefined && next.width === undefined) {
+        patchValue = { ...next, width: Math.max(1, next.height / ratio) }
+      }
+    }
+    updateElement(selected.id, patchValue)
+  }
+
+  const alignTo = (horizontal: 'left' | 'center' | 'right', vertical: 'top' | 'middle' | 'bottom'): void => {
+    if (!selected) return
+    const x =
+      horizontal === 'left'
+        ? selected.width / 2
+        : horizontal === 'right'
+          ? 100 - selected.width / 2
+          : 50
+    const y =
+      vertical === 'top'
+        ? selected.height / 2
+        : vertical === 'bottom'
+          ? 100 - selected.height / 2
+          : 50
+    patch({ x, y })
+  }
+
+  const copyTo = (target: AspectRatioId): void => {
+    const targetCount = elementsByAspect?.[target]?.length ?? 0
+    if (
+      targetCount > 0 &&
+      !window.confirm(`Substituir a composição de ${ASPECT_LABELS[target]} pela atual de ${ASPECT_LABELS[aspect]}?`)
+    ) {
+      return
+    }
+    copyCompositionTo(target)
+    setMessage(`Composição copiada para ${ASPECT_LABELS[target]}. A original de ${ASPECT_LABELS[aspect]} foi preservada.`)
+  }
+
+  const resetFormat = (): void => {
+    if (!elements.length) return
+    if (!window.confirm(`Remover todos os elementos da composição de ${ASPECT_LABELS[aspect]}?`)) return
+    resetCompositionForAspect()
+    setMessage(`Composição de ${ASPECT_LABELS[aspect]} redefinida. As outras proporções não mudaram.`)
+  }
+
   return (
     <Panel
       title="Elementos"
-      hint="Adicione e mova camadas por cima do template. Tudo entra no vídeo gravado."
+      hint="Cada elemento entra no vídeo gravado. Cada proporção guarda sua própria composição."
       actions={elements.length ? <Button onClick={() => clearElements()}>Limpar</Button> : undefined}
     >
       <div className={styles.compAddRow}>
@@ -132,6 +222,23 @@ export function CompositionPanel(): JSX.Element {
         <Button onClick={() => addElement('text', { name: 'Artista', text: type.artistName, fontSize: 3.2, width: 52 })}>+ Artista</Button>
         <Button onClick={() => addElement('text', { name: 'Faixa', text: type.trackTitle, fontSize: 4.5, width: 68 })}>+ Faixa</Button>
         <Button onClick={() => addElement('text', { name: 'CTA', text: type.ctaText, fontSize: 3.2, width: 62, color: '#cf8aff' })}>+ CTA</Button>
+      </div>
+
+      <div className={styles.formatBar} aria-label="Composição por proporção">
+        <p className={styles.panelNote}>
+          Editando <strong>{ASPECT_LABELS[aspect]}</strong>. As outras proporções mantêm suas próprias posições e estilos.
+        </p>
+        <div className={styles.compAddRow}>
+          <span className={styles.rowLabel}>Copiar para</span>
+          {OTHER_ASPECTS.filter((entry) => entry !== aspect).map((entry) => (
+            <Button key={entry} onClick={() => copyTo(entry)} disabled={!elements.length}>
+              {ASPECT_LABELS[entry]}
+            </Button>
+          ))}
+          <Button variant="danger" onClick={resetFormat} disabled={!elements.length}>
+            Redefinir {ASPECT_LABELS[aspect]}
+          </Button>
+        </div>
       </div>
 
       {elements.length ? (
@@ -175,7 +282,9 @@ export function CompositionPanel(): JSX.Element {
           ))}
         </div>
       ) : (
-        <p className={styles.panelNote}>Nenhuma camada extra. O template continua intacto até você adicionar um elemento.</p>
+        <p className={styles.panelNote}>
+          Nenhum elemento nesta proporção. Adicione uma camada ou copie a composição de outro formato.
+        </p>
       )}
 
       {selected ? (
@@ -184,28 +293,45 @@ export function CompositionPanel(): JSX.Element {
             <strong>{selected.name}</strong>
             <div className={styles.compInspectorActions}>
               <Button onClick={() => duplicateElement(selected.id)}>Duplicar</Button>
+              <Button onClick={() => resetElement(selected.id)}>Restaurar</Button>
               <Button variant="danger" onClick={() => removeElement(selected.id)}>Remover</Button>
             </div>
           </div>
 
           <TextInput label="Nome da camada" value={selected.name} maxLength={32} onChange={(name) => patch({ name })} />
-          <p className={styles.groupLabel}>Posição</p>
-          <Slider label="X" min={-20} max={120} step={0.5} value={selected.x} onChange={(x) => patch({ x })} format={(v) => `${v.toFixed(0)}%`} hint="Centro horizontal do elemento no palco." />
-          <Slider label="Y" min={-20} max={120} step={0.5} value={selected.y} onChange={(y) => patch({ y })} format={(v) => `${v.toFixed(0)}%`} hint="Centro vertical do elemento no palco." />
-          <p className={styles.groupLabel}>Tamanho</p>
-          <Slider label="Largura" min={2} max={160} step={1} value={selected.width} onChange={(width) => patch({ width })} format={(v) => `${v.toFixed(0)}%`} />
-          <Slider label="Altura" min={1} max={100} step={1} value={selected.height} onChange={(height) => patch({ height })} format={(v) => `${v.toFixed(0)}%`} />
-          <Slider label="Rotação" min={-180} max={180} step={1} value={selected.rotation} onChange={(rotation) => patch({ rotation })} format={(v) => `${v.toFixed(0)}°`} />
-          <Slider label="Opacidade" min={0} max={1} step={0.01} value={selected.opacity} onChange={(opacity) => patch({ opacity })} format={(v) => `${Math.round(v * 100)}%`} />
 
-          {selected.type === 'player' ? (
-            <TextInput label="Faixa no player" value={selected.text} maxLength={90} onChange={(text) => patch({ text })} />
-          ) : null}
+          <p className={styles.groupLabel}>Transformação</p>
+          <div className={styles.transformGrid}>
+            <NumberField label="X" value={selected.x} min={-100} max={200} step={0.5} suffix="%" onChange={(x) => patch({ x })} />
+            <NumberField label="Y" value={selected.y} min={-100} max={200} step={0.5} suffix="%" onChange={(y) => patch({ y })} />
+            <NumberField label="Largura" value={selected.width} min={1} max={220} step={0.5} suffix="%" onChange={(width) => patchSize({ width })} />
+            <NumberField label="Altura" value={selected.height} min={0.5} max={220} step={0.5} suffix="%" onChange={(height) => patchSize({ height })} />
+            <NumberField label="Rotação" value={selected.rotation} min={-180} max={180} step={1} suffix="°" onChange={(rotation) => patch({ rotation })} />
+            <NumberField
+              label="Opacidade"
+              value={Math.round(selected.opacity * 100)}
+              min={0}
+              max={100}
+              step={1}
+              suffix="%"
+              onChange={(opacity) => patch({ opacity: opacity / 100 })}
+            />
+          </div>
+          <Toggle label="Travar proporção ao redimensionar" checked={selected.lockAspect} onChange={(lockAspect) => patch({ lockAspect })} />
+
+          <p className={styles.groupLabel}>Alinhamento no palco</p>
+          <div className={styles.alignRow} role="group" aria-label="Alinhamento do elemento">
+            <Button onClick={() => alignTo('left', 'middle')}>Esquerda</Button>
+            <Button onClick={() => alignTo('center', 'middle')}>Centro</Button>
+            <Button onClick={() => alignTo('right', 'middle')}>Direita</Button>
+            <Button onClick={() => alignTo('center', 'top')}>Topo</Button>
+            <Button onClick={() => alignTo('center', 'bottom')}>Base</Button>
+          </div>
 
           {selected.type === 'text' ? (
             <>
-              <p className={styles.groupLabel}>Tipografia</p>
-              <TextInput label="Texto" value={selected.text} maxLength={90} onChange={(text) => patch({ text })} />
+              <p className={styles.groupLabel}>Texto</p>
+              <TextInput label="Conteúdo" value={selected.text} maxLength={120} onChange={(text) => patch({ text })} />
               <Select label="Fonte" value={selected.font} options={FONT_OPTIONS} onChange={(font) => patch({ font })} />
               <Select
                 label="Peso"
@@ -213,17 +339,85 @@ export function CompositionPanel(): JSX.Element {
                 options={WEIGHT_OPTIONS}
                 onChange={(weight) => patch({ weight: Number(weight) })}
               />
-              <Select label="Alinhamento" value={selected.align} options={ALIGN_OPTIONS} onChange={(align) => patch({ align })} />
-              <Slider label="Tamanho do texto" min={1} max={30} step={0.5} value={selected.fontSize} onChange={(fontSize) => patch({ fontSize })} format={(v) => `${v.toFixed(1)}%`} />
+              <Select label="Alinhamento do texto" value={selected.align} options={ALIGN_OPTIONS} onChange={(align) => patch({ align })} />
+              <ColorField label="Cor" value={selected.color} onChange={(color) => patch({ color })} />
+              <Slider label="Tamanho" min={1} max={30} step={0.5} value={selected.fontSize} onChange={(fontSize) => patch({ fontSize })} format={(v) => `${v.toFixed(1)}%`} />
               <Slider label="Tracking" min={-2} max={24} step={1} value={selected.tracking} onChange={(tracking) => patch({ tracking })} />
+              <Slider label="Altura da linha" min={0.9} max={2.4} step={0.01} value={selected.lineHeight} onChange={(lineHeight) => patch({ lineHeight })} format={(v) => v.toFixed(2)} />
+              <Slider label="Sombra" min={0} max={100} step={1} value={selected.shadow} onChange={(shadow) => patch({ shadow })} format={(v) => `${Math.round(v)}%`} />
+              <Toggle label="Fundo do texto" checked={selected.background} onChange={(background) => patch({ background })} />
+              {selected.background ? (
+                <ColorField label="Cor do fundo" value={selected.backgroundColor} onChange={(backgroundColor) => patch({ backgroundColor })} />
+              ) : null}
             </>
           ) : null}
 
-          {selected.type !== 'artwork' ? <ColorField label="Cor" value={selected.color} onChange={(color) => patch({ color })} /> : null}
+          {selected.type === 'artwork' ? (
+            <>
+              <p className={styles.groupLabel}>Imagem</p>
+              <Select label="Encaixe" value={selected.fit} options={FIT_OPTIONS} onChange={(fit) => patch({ fit })} />
+              <ColorField label="Cor da borda" value={selected.borderColor} onChange={(borderColor) => patch({ borderColor })} />
+              <Slider label="Espessura da borda" min={0} max={8} step={0.5} value={selected.borderWidth} onChange={(borderWidth) => patch({ borderWidth })} format={(v) => `${v.toFixed(1)}%`} />
+              <Slider label="Glow" min={0} max={100} step={1} value={selected.glow} onChange={(glow) => patch({ glow })} format={(v) => `${Math.round(v)}%`} />
+            </>
+          ) : null}
+
+          {selected.type === 'shape' ? (
+            <>
+              <p className={styles.groupLabel}>Forma</p>
+              <ColorField label="Cor" value={selected.color} onChange={(color) => patch({ color })} />
+              <Toggle label="Gradiente" checked={selected.gradient} onChange={(gradient) => patch({ gradient })} />
+              {selected.gradient ? <ColorField label="Cor final" value={selected.color2} onChange={(color2) => patch({ color2 })} /> : null}
+              <ColorField label="Cor da borda" value={selected.borderColor} onChange={(borderColor) => patch({ borderColor })} />
+              <Slider label="Espessura da borda" min={0} max={8} step={0.5} value={selected.borderWidth} onChange={(borderWidth) => patch({ borderWidth })} format={(v) => `${v.toFixed(1)}%`} />
+              <Slider label="Raio do canto" min={0} max={50} step={1} value={selected.radius} onChange={(radius) => patch({ radius })} format={(v) => `${Math.round(v)}%`} />
+              <Slider label="Sombra" min={0} max={100} step={1} value={selected.shadow} onChange={(shadow) => patch({ shadow })} format={(v) => `${Math.round(v)}%`} />
+            </>
+          ) : null}
+
+          {selected.type === 'spectrum' ? (
+            <>
+              <p className={styles.groupLabel}>Espectro 2D</p>
+              <ColorField label="Cor" value={selected.color} onChange={(color) => patch({ color })} />
+              <Toggle label="Gradiente" checked={selected.gradient} onChange={(gradient) => patch({ gradient })} />
+              {selected.gradient ? <ColorField label="Cor final" value={selected.color2} onChange={(color2) => patch({ color2 })} /> : null}
+              <Slider label="Barras" min={8} max={96} step={1} value={selected.barCount} onChange={(barCount) => patch({ barCount })} />
+              <Slider label="Espessura" min={0.2} max={1} step={0.01} value={selected.thickness} onChange={(thickness) => patch({ thickness })} format={(v) => `${Math.round(v * 100)}%`} />
+              <Slider label="Sensibilidade" min={0} max={3} step={0.05} value={selected.sensitivity} onChange={(sensitivity) => patch({ sensitivity })} format={(v) => `${v.toFixed(2)}×`} />
+              <Slider label="Suavização" min={0} max={0.98} step={0.01} value={selected.smoothing} onChange={(smoothing) => patch({ smoothing })} format={(v) => `${Math.round(v * 100)}%`} />
+              <Select label="Faixa" value={selected.frequencyRange} options={FREQUENCY_OPTIONS} onChange={(frequencyRange) => patch({ frequencyRange })} />
+              <Slider label="Glow" min={0} max={100} step={1} value={selected.glow} onChange={(glow) => patch({ glow })} format={(v) => `${Math.round(v)}%`} />
+            </>
+          ) : null}
+
+          {selected.type === 'waveform' ? (
+            <>
+              <p className={styles.groupLabel}>Waveform</p>
+              <ColorField label="Cor" value={selected.color} onChange={(color) => patch({ color })} />
+              <Slider label="Amostras" min={8} max={192} step={1} value={selected.samples} onChange={(samples) => patch({ samples })} />
+            </>
+          ) : null}
+
+          {selected.type === 'progress' ? (
+            <>
+              <p className={styles.groupLabel}>Progresso</p>
+              <ColorField label="Cor do preenchimento" value={selected.color} onChange={(color) => patch({ color })} />
+              <ColorField label="Cor da trilha" value={selected.color2} onChange={(color2) => patch({ color2 })} />
+            </>
+          ) : null}
+
+          {selected.type === 'player' ? (
+            <>
+              <p className={styles.groupLabel}>Player</p>
+              <TextInput label="Faixa no player" value={selected.text} maxLength={90} onChange={(text) => patch({ text })} />
+              <ColorField label="Cor do progresso" value={selected.color} onChange={(color) => patch({ color })} />
+              <ColorField label="Cor do painel" value={selected.color2} onChange={(color2) => patch({ color2 })} />
+            </>
+          ) : null}
 
           <p className={styles.groupLabel}>Movimento</p>
           <Select label="Animação" value={selected.motion} options={MOTION_OPTIONS} onChange={(motion) => patch({ motion })} />
-          <Slider label="Intensidade do movimento" min={0} max={100} step={1} value={selected.motionAmount} onChange={(motionAmount) => patch({ motionAmount })} format={(v) => `${v.toFixed(0)}%`} />
+          <Slider label="Intensidade do movimento" min={0} max={100} step={1} value={selected.motionAmount} onChange={(motionAmount) => patch({ motionAmount })} format={(v) => `${Math.round(v)}%`} />
           <Toggle label="Reagir aos graves" checked={selected.reactive} onChange={(reactive) => patch({ reactive })} />
           <Toggle label="Camada visível" checked={selected.visible} onChange={(visible) => patch({ visible })} />
           <Toggle label="Bloquear no Stage" checked={selected.locked} onChange={(locked) => patch({ locked })} />

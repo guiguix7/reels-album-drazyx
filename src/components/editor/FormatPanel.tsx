@@ -36,6 +36,7 @@ export function FormatPanel(): JSX.Element {
 
   const dims = getOutputDimensions(config.aspectRatio, config.quality)
   const platform = config.platform === 'custom' ? null : PLATFORM_PROFILES[config.platform]
+  const elementCount = config.elements.length
 
   return (
     <Panel title="Formato" hint={`Saída atual: ${dims.width}×${dims.height} px`}>
@@ -61,6 +62,10 @@ export function FormatPanel(): JSX.Element {
         <span className={styles.rowLabel}>Proporção</span>
         <Segmented options={ASPECTS} value={config.aspectRatio} onChange={(v) => setAspect(v)} />
       </div>
+      <p className={styles.panelNote}>
+        {elementCount} {elementCount === 1 ? 'elemento' : 'elementos'} nesta proporção. Cada formato mantém
+        sua própria composição; trocar de formato não reposiciona nem apaga as outras.
+      </p>
       <div className={styles.inlineField}>
         <span className={styles.rowLabel}>Resolução</span>
         <Segmented options={QUALITIES} value={config.quality} onChange={(v) => setQuality(v)} />

@@ -13,6 +13,7 @@ interface DragState {
   width: number
   height: number
   rotation: number
+  ratio: number
 }
 
 /**
@@ -106,6 +107,7 @@ export function CompositionOverlay(): JSX.Element {
       width: element.width,
       height: element.height,
       rotation: element.rotation,
+      ratio: element.height / Math.max(0.001, element.width),
     }
     event.currentTarget.setPointerCapture(event.pointerId)
   }
@@ -127,10 +129,14 @@ export function CompositionOverlay(): JSX.Element {
         y: drag.y + dy * scaleY,
       }
     } else if (drag.mode === 'resize') {
-      patch = {
-        width: Math.max(2, drag.width + dx * scaleX),
-        height: Math.max(1, drag.height + dy * scaleY),
-      }
+      const width = Math.max(2, drag.width + dx * scaleX)
+      const element = useProjectStore.getState().config.elements.find((entry) => entry.id === drag.id)
+      patch = element?.lockAspect
+        ? { width, height: Math.max(1, width * drag.ratio) }
+        : {
+            width,
+            height: Math.max(1, drag.height + dy * scaleY),
+          }
     } else {
       patch = { rotation: drag.rotation + dx * 0.5 }
     }
