@@ -1,7 +1,11 @@
 import * as THREE from 'three'
 import { radialGlowTexture } from './textures'
 
-/** Capa do álbum como card: painel de fundo, moldura fina e glow atrás. */
+/**
+ * Capa do álbum como card: painel de fundo, moldura fina e glow atrás.
+ * O encaixe (cover/contain) usa uma textura clonada com repeat/offset — a
+ * textura original continua sendo a fonte compartilhada do projeto.
+ */
 export class CoverCard {
   readonly group: THREE.Group
   private backing: THREE.Mesh
@@ -12,6 +16,14 @@ export class CoverCard {
   private backingMaterial: THREE.MeshBasicMaterial
   private glowMaterial: THREE.SpriteMaterial
   private placeholder: THREE.CanvasTexture | null = null
+  private sourceTexture: THREE.Texture | null = null
+  private fittedTexture: THREE.Texture | null = null
+  private fitMode: 'cover' | 'contain' = 'cover'
+  private borderFrac = 0
+  private baseGlow = 0.5
+  private lastOpacity = 1
+  private boxWidth = 1
+  private boxHeight = 1
 
   constructor() {
     this.group = new THREE.Group()
@@ -48,39 +60,107 @@ export class CoverCard {
 
   /** Tamanho do card em unidades de mundo; padding do painel em fração do tamanho. */
   setSize(width: number, height: number, padFrac = 0.045): void {
-    const padX = width * padFrac
-    const padY = height * padFrac
-    this.backing.scale.set(width + padX * 2, height + padY * 2, 1)
-    this.cover.scale.set(width, height, 1)
-    this.border.scale.set(width, height, 1)
-    this.glow.scale.set(Math.max(width, height) * 1.9, Math.max(width, height) * 1.9, 1)
+    this.boxWidth = Math.max(0.001, width)
+    this.boxHeight = Math.max(0.001, height)
+    const pad = this.borderFrac > 0 ? Math.max(0.012, this.borderFrac) : padFrac
+    const padX = this.boxWidth * pad
+    const padY = this.boxHeight * pad
+    this.backing.scale.set(this.boxWidth + padX * 2, this.boxHeight + padY * 2, 1)
+    this.border.scale.set(this.boxWidth, this.boxHeight, 1)
+    this.glow.scale.set(Math.max(this.boxWidth, this.boxHeight) * 1.9, Math.max(this.boxWidth, this.boxHeight) * 1.9, 1)
+    this.applyTexture()
+  }
+
+  /** cover = preenche e recorta; contain = cabe inteiro sem distorcer. */
+  setFit(fit: 'cover' | 'contain'): void {
+    if (fit === this.fitMode) return
+    this.fitMode = fit
+    this.applyTexture()
+  }
+
+  /** Moldura editável: fração 0–8% do lado menor + cor. */
+  setFrame(borderWidth: number, color: string): void {
+    this.borderFrac = Math.max(0, Math.min(8, borderWidth)) / 100
+    this.backingMaterial.color.set(this.borderFrac > 0 ? color : '#18131d')
+    ;(this.border.material as THREE.LineBasicMaterial).color.set(color)
+    this.setSize(this.boxWidth, this.boxHeight)
   }
 
   setTexture(texture: THREE.Texture | null): void {
     if (texture) {
-      this.coverMaterial.map = texture
-      this.coverMaterial.needsUpdate = true
+      this.sourceTexture = texture
+      this.applyTexture()
     } else {
+      this.sourceTexture = null
       this.setPlaceholderTexture()
     }
   }
 
   setGlowIntensity(intensity: number): void {
-    this.glowMaterial.opacity = 0.25 + intensity * 0.65
+    this.baseGlow = 0.25 + Math.max(0, Math.min(1, intensity)) * 0.65
+    this.glowMaterial.opacity = this.baseGlow * this.lastOpacity
   }
 
   /** Opacidade global do card (usada pelas camadas editáveis). */
   setOpacity(opacity: number): void {
-    this.backingMaterial.opacity = opacity
-    this.coverMaterial.opacity = opacity
-    ;(this.border.material as THREE.LineBasicMaterial).opacity = Math.min(1, opacity * 0.9)
-    this.glowMaterial.opacity *= opacity
+    this.lastOpacity = Math.max(0, Math.min(1, opacity))
+    this.backingMaterial.opacity = this.lastOpacity
+    this.coverMaterial.opacity = this.lastOpacity
+    ;(this.border.material as THREE.LineBasicMaterial).opacity = Math.min(1, this.lastOpacity * 0.9)
+    // Multiplicar sobre o valor anterior zerava o glow a cada frame.
+    this.glowMaterial.opacity = this.baseGlow * this.lastOpacity
   }
 
   /** Cor do glow/moldura seguindo a paleta (acento da capa). */
   setAccent(color: string, borderColor = color): void {
     this.glowMaterial.color.set(color)
     ;(this.border.material as THREE.LineBasicMaterial).color.set(borderColor)
+  }
+
+  private applyTexture(): void {
+    const source = this.sourceTexture ?? this.placeholder
+    if (!source) return
+    this.disposeFitted()
+    const image = source.image as { width?: number; height?: number } | undefined
+    const imageAspect = image?.width && image?.height ? image.width / image.height : 1
+    const boxAspect = this.boxWidth / this.boxHeight
+    const needsCrop =
+      this.fitMode === 'cover' && Math.abs(imageAspect - boxAspect) > 0.001
+    // Sem recorte, compartilha a textura original (nenhum upload extra de GPU).
+    const texture = needsCrop ? source.clone() : source
+    if (this.fitMode === 'cover') {
+      if (needsCrop) {
+        if (imageAspect > boxAspect) {
+          const repeatX = boxAspect / imageAspect
+          texture.repeat.set(repeatX, 1)
+          texture.offset.set((1 - repeatX) / 2, 0)
+        } else {
+          const repeatY = imageAspect / boxAspect
+          texture.repeat.set(1, repeatY)
+          texture.offset.set(0, (1 - repeatY) / 2)
+        }
+      }
+      this.cover.scale.set(this.boxWidth, this.boxHeight, 1)
+    } else {
+      const fittedWidth = Math.min(this.boxWidth, this.boxHeight * imageAspect)
+      const fittedHeight = fittedWidth / imageAspect
+      this.cover.scale.set(Math.max(0.001, fittedWidth), Math.max(0.001, fittedHeight), 1)
+    }
+    if (needsCrop) {
+      texture.wrapS = THREE.ClampToEdgeWrapping
+      texture.wrapT = THREE.ClampToEdgeWrapping
+      texture.needsUpdate = true
+      this.fittedTexture = texture
+    }
+    this.coverMaterial.map = texture
+    this.coverMaterial.needsUpdate = true
+  }
+
+  private disposeFitted(): void {
+    if (this.fittedTexture) {
+      this.fittedTexture.dispose()
+      this.fittedTexture = null
+    }
   }
 
   private setPlaceholderTexture(): void {
@@ -108,11 +188,12 @@ export class CoverCard {
       this.placeholder = new THREE.CanvasTexture(canvas)
       this.placeholder.colorSpace = THREE.SRGBColorSpace
     }
-    this.coverMaterial.map = this.placeholder
-    this.coverMaterial.needsUpdate = true
+    this.sourceTexture = null
+    this.applyTexture()
   }
 
   dispose(): void {
+    this.disposeFitted()
     this.placeholder?.dispose()
     this.backing.geometry.dispose()
     this.backingMaterial.dispose()

@@ -2,6 +2,8 @@ import * as THREE from 'three'
 import type { CompositionElement } from '../../project/project.types'
 import type { StageAssets, TemplateUpdateArgs } from '../visual.types'
 import { CoverCard } from './cover-card'
+import { FlatShape } from './flat-shape'
+import { FlatSpectrum } from './flat-spectrum'
 import { TextLayer } from './text-layer'
 import { WaveformLine } from './waveform-line'
 
@@ -14,8 +16,12 @@ interface RenderedElement {
   textLines?: string[]
   cover?: CoverCard
   fill?: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>
+  progressTrack?: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>
   wave?: WaveformLine
-      player?: {
+  spectrum?: FlatSpectrum
+  shape?: FlatShape
+  player?: {
+    panel: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>
     fill: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>
     track: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>
     progressLeft: number
@@ -43,19 +49,34 @@ function elementKey(element: CompositionElement): string {
   return `${element.type}:${element.id}`
 }
 
-/** Mudanças que exigem recriação do item (tipo/conteúdo/estrutura/dimensões do mundo). */
+/** Mudanças que exigem recriação do item (tipo, conteúdo ou estilo assado na malha). */
 function needsRecreate(prev: CompositionElement, next: CompositionElement): boolean {
-  if (prev.type !== next.type) return true
-  if (prev.width !== next.width || prev.height !== next.height) return true
-  if (prev.text !== next.text) return true
-  if (prev.color !== next.color) return true
-  if (prev.font !== next.font) return true
-  if (prev.weight !== next.weight) return true
-  if (prev.tracking !== next.tracking) return true
-  if (prev.align !== next.align) return true
-  if (prev.fontSize !== next.fontSize) return true
-  if (prev.align !== next.align) return true
-  return false
+  return (
+    prev.type !== next.type ||
+    prev.width !== next.width ||
+    prev.height !== next.height ||
+    prev.text !== next.text ||
+    prev.color !== next.color ||
+    prev.color2 !== next.color2 ||
+    prev.gradient !== next.gradient ||
+    prev.radius !== next.radius ||
+    prev.borderWidth !== next.borderWidth ||
+    prev.borderColor !== next.borderColor ||
+    prev.shadow !== next.shadow ||
+    prev.glow !== next.glow ||
+    prev.fit !== next.fit ||
+    prev.background !== next.background ||
+    prev.backgroundColor !== next.backgroundColor ||
+    prev.barCount !== next.barCount ||
+    prev.samples !== next.samples ||
+    prev.thickness !== next.thickness ||
+    prev.font !== next.font ||
+    prev.weight !== next.weight ||
+    prev.tracking !== next.tracking ||
+    prev.align !== next.align ||
+    prev.fontSize !== next.fontSize ||
+    prev.lineHeight !== next.lineHeight
+  )
 }
 
 /** Reconstrói a cena a partir do início (uso para mudanças estruturais reais). */
@@ -115,33 +136,45 @@ function updateExistingItem(item: RenderedElement, element: CompositionElement, 
   if (item.fill) {
     const width = (element.width / 100) * viewWidth
     const height = (element.height / 100) * viewHeight
+    item.progressTrack?.scale.set(Math.max(0.001, width), Math.max(0.001, height), 1)
     item.fill.scale.x = Math.max(0.001, width)
     item.fill.scale.y = Math.max(0.001, height)
     item.fill.position.x = -width / 2
     item.fill.material.opacity = element.opacity
   }
+  if (item.shape) {
+    item.shape.mesh.scale.set(
+      Math.max(0.001, (element.width / 100) * viewWidth),
+      Math.max(0.001, (element.height / 100) * viewHeight),
+      1,
+    )
+  }
   if (item.player) {
     const width = (element.width / 100) * viewWidth
     const height = (element.height / 100) * viewHeight
+    const player = item.player
     const coverSize = height * 0.66
-    item.player.cover?.setSize(coverSize, coverSize)
-    item.player.cover?.setTexture(assets.coverTexture)
-    item.player.cover?.setOpacity(element.opacity)
+    player.panel.scale.set(Math.max(0.001, width), Math.max(0.001, height), 1)
+    player.cover?.setSize(coverSize, coverSize)
+    player.cover?.setTexture(assets.coverTexture)
+    player.cover?.setOpacity(element.opacity)
+    player.cover?.group.position.set(-width / 2 + coverSize * 0.72, 0, 0.02)
     const textLeft = -width / 2 + coverSize * 1.45
     const textWidth = Math.max(0.1, width - coverSize * 1.6)
-    item.player.title?.set(item.player.titleLines ?? [], textWidth, {})
-    item.player.title?.setOpacity(element.opacity)
-    item.player.fill.scale.x = width
-    item.player.fill.scale.y = Math.max(0.001, height)
-    item.player.fill.position.set(-width / 2, 0, 0.04)
-    item.player.track.scale.x = Math.max(0.1, textWidth)
-    item.player.track.scale.y = Math.max(0.03, height * 0.035)
-    item.player.track.position.set(textLeft + (Math.max(0.1, textWidth)) / 2, -height * 0.28, 0.03)
-    item.player.fill.position.set(textLeft + (Math.max(0.1, textWidth)) / 2, -height * 0.28, 0.04)
-    item.player.progressLeft = textLeft
-    item.player.progressWidth = Math.max(0.1, textWidth)
-    item.player.timeLabel.set(item.player.timeLabelLines ?? ['0:00 / 0:00'], Math.max(0.1, textWidth) * 0.7, {})
-    item.player.timeLabel.setOpacity(element.opacity * 0.8)
+    player.title?.set(player.titleLines ?? [], textWidth, {})
+    player.title?.setOpacity(element.opacity)
+    player.title?.mesh.position.set(textLeft, height * 0.28, 0.03)
+    const barY = -height * 0.28
+    const barH = Math.max(0.03, height * 0.035)
+    player.track.scale.set(Math.max(0.1, textWidth), barH, 1)
+    player.fill.scale.set(Math.max(0.1, textWidth), barH, 1)
+    player.track.position.set(textLeft + Math.max(0.1, textWidth) / 2, barY, 0.03)
+    player.fill.position.set(textLeft + Math.max(0.1, textWidth) / 2, barY, 0.04)
+    player.progressLeft = textLeft
+    player.progressWidth = Math.max(0.1, textWidth)
+    player.timeLabel.set(player.timeLabelLines ?? ['0:00 / 0:00'], Math.max(0.1, textWidth) * 0.7, {})
+    player.timeLabel.mesh.position.set(textLeft + Math.max(0.1, textWidth) * 0.3, barY - height * 0.14, 0.03)
+    player.timeLabel.setOpacity(element.opacity * 0.8)
   }
   for (const material of item.materials) {
     if (material.opacity !== undefined) material.opacity = element.opacity
@@ -177,10 +210,12 @@ function createItem(
       color: element.color,
       tracking: element.tracking,
       align: element.align,
-      lineHeight: 1.25,
+      lineHeight: element.lineHeight,
+      shadow: element.shadow,
+      background: element.background ? { fill: element.backgroundColor, padFrac: 0.05 } : undefined,
       uppercase: true,
       wrap: true,
-    })
+    }, { allowWide: true })
     const lines = [element.text]
     layer.set(lines, textWidth, { color: element.color })
     layer.setOpacity(element.opacity)
@@ -193,9 +228,11 @@ function createItem(
 
   if (element.type === 'artwork') {
     const cover = new CoverCard()
+    cover.setFit(element.fit)
     cover.setSize(width, height)
+    cover.setFrame(element.borderWidth, element.borderColor)
     cover.setTexture(assets.coverTexture)
-    cover.setGlowIntensity(0.35)
+    cover.setGlowIntensity(element.glow / 100)
     cover.setOpacity(element.opacity)
     cover.group.renderOrder = 210 + index * 10
     group.add(cover.group)
@@ -204,15 +241,30 @@ function createItem(
   }
 
   if (element.type === 'waveform') {
-    const wave = new WaveformLine(96, element.color, element.opacity)
+    const wave = new WaveformLine(element.samples, element.color, element.opacity)
     wave.line.renderOrder = 210 + index * 10
     group.add(wave.line)
     rendered.wave = wave
     return rendered
   }
 
+  if (element.type === 'spectrum') {
+    const spectrum = new FlatSpectrum({
+      count: element.barCount,
+      color: element.color,
+      color2: element.color2,
+      gradient: element.gradient,
+      glow: element.glow,
+      thickness: element.thickness,
+    })
+    spectrum.setRenderOrder(210 + index * 10)
+    group.add(spectrum.group)
+    rendered.spectrum = spectrum
+    return rendered
+  }
+
   if (element.type === 'player') {
-    const panelMaterial = new THREE.MeshBasicMaterial({ color: '#11101a', transparent: true, opacity: element.opacity * 0.92, depthWrite: false })
+    const panelMaterial = new THREE.MeshBasicMaterial({ color: element.color2, transparent: true, opacity: element.opacity * 0.92, depthWrite: false })
     const panel = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), panelMaterial)
     panel.scale.set(width, height, 1)
     panel.renderOrder = 220 + index * 10
@@ -231,18 +283,22 @@ function createItem(
 
     const textLeft = -width / 2 + coverSize * 1.45
     const textWidth = Math.max(0.1, width - coverSize * 1.6)
+    // Título do player: cabe em uma linha. A altura sozinha não basta — um
+    // título longo quebrava em 3+ linhas e vazava do card.
+    const chars = Math.max(8, element.text.length)
+    const titleFontWorld = Math.max(0.04, Math.min(height * 0.2, (textWidth * 1.1) / (chars * 0.6)))
     const title = new TextLayer({
       font: 'title',
       weight: 700,
-      sizeFrac: clamp(((element.fontSize / 100) * viewHeight) / textWidth, 0.005, 2),
+      sizeFrac: clamp(titleFontWorld / textWidth, 0.005, 2),
       color: '#f2edf5',
       tracking: 2,
       align: 'left',
       anchor: 'topLeft',
       lineHeight: 1.2,
       uppercase: true,
-      wrap: true,
-    })
+      wrap: false,
+    }, { allowWide: true })
     title.set([element.text], textWidth, {})
     title.setOpacity(element.opacity)
     title.mesh.position.set(textLeft, height * 0.28, 0.03)
@@ -251,7 +307,7 @@ function createItem(
 
     const barY = -height * 0.28
     const barW = Math.max(0.1, textWidth)
-    const trackMaterial = new THREE.MeshBasicMaterial({ color: '#3a3050', transparent: true, opacity: element.opacity * 0.85, depthWrite: false })
+    const trackMaterial = new THREE.MeshBasicMaterial({ color: element.color2, transparent: true, opacity: element.opacity * 0.85, depthWrite: false })
     const track = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), trackMaterial)
     track.scale.set(barW, Math.max(0.03, height * 0.035), 1)
     track.position.set(textLeft + barW / 2, barY, 0.03)
@@ -267,13 +323,13 @@ function createItem(
     const timeLabel = new TextLayer({
       font: 'ui',
       weight: 500,
-      sizeFrac: clamp(((element.fontSize * 0.45) / 100 * viewHeight) / (barW * 0.7), 0.005, 2),
+      sizeFrac: clamp((Math.max(0.03, height * 0.075)) / (barW * 0.7), 0.005, 2),
       color: '#a99eae',
       tracking: 1,
       align: 'right',
       anchor: 'topLeft',
       lineHeight: 1.2,
-    })
+    }, { allowWide: true })
     const timeLabelLines = ['0:00 / 0:00']
     timeLabel.set(timeLabelLines, barW * 0.7, {})
     timeLabel.setOpacity(element.opacity * 0.8)
@@ -283,16 +339,17 @@ function createItem(
 
     rendered.cover = cover
     rendered.text = title
-    rendered.player = { fill, progressLeft: textLeft, progressWidth: barW, timeLabel, lastSecond: -1, cover, title, track, timeLabelLines, titleLines: [element.text] }
+    rendered.player = { panel, fill, progressLeft: textLeft, progressWidth: barW, timeLabel, lastSecond: -1, cover, title, track, timeLabelLines, titleLines: [element.text] }
     return rendered
   }
 
   if (element.type === 'progress') {
     const trackGeometry = new THREE.PlaneGeometry(1, 1)
-    const trackMaterial = new THREE.MeshBasicMaterial({ color: element.color, transparent: true, opacity: element.opacity * 0.28, depthWrite: false })
+    const trackMaterial = new THREE.MeshBasicMaterial({ color: element.color2, transparent: true, opacity: element.opacity * 0.35, depthWrite: false })
     const track = new THREE.Mesh(trackGeometry, trackMaterial)
     track.scale.set(width, height, 1)
     track.renderOrder = 220 + index * 10
+    rendered.progressTrack = track
     const fillGeometry = new THREE.PlaneGeometry(1, 1)
     const fillMaterial = new THREE.MeshBasicMaterial({ color: element.color, transparent: true, opacity: element.opacity, depthWrite: false })
     const fill = new THREE.Mesh(fillGeometry, fillMaterial)
@@ -302,6 +359,25 @@ function createItem(
     group.add(track, fill)
     materials.push(trackMaterial, fillMaterial)
     rendered.fill = fill
+    return rendered
+  }
+
+  if (element.type === 'shape') {
+    const shape = new FlatShape({
+      color: element.color,
+      color2: element.color2,
+      gradient: element.gradient,
+      radius: element.radius,
+      borderWidth: element.borderWidth,
+      borderColor: element.borderColor,
+      shadow: element.shadow,
+    })
+    shape.mesh.scale.set(width, height, 1)
+    shape.setOpacity(element.opacity)
+    shape.mesh.renderOrder = 220 + index * 10
+    group.add(shape.mesh)
+    rendered.shape = shape
+    rendered.materials.push(shape.mesh.material as THREE.Material)
     return rendered
   }
 
@@ -323,10 +399,9 @@ function createItem(
 /** Camada declarativa editável por cima do template. Ela é desenhada no
  * WebGL para entrar na gravação; o overlay HTML do Stage é só manipulação.
  *
- * Diferente da implementação anterior, mudanças ordinárias (movimento,
- * redimensionamento, rotação, opacidade) agora atualizam os itens existentes
- * in place em vez de despachar uma reconstrução completa da composição.
- * Só reconstrói quando o tipo, conteúdo, estrutura ou dimensões base mudam.
+ * Mudanças ordinárias (movimento, redimensionamento, rotação, opacidade)
+ * atualizam os itens existentes in place; estilo/tipo/conteúdo reconstroem só
+ * o item afetado.
  */
 export class CompositionLayer {
   readonly group = new THREE.Group()
@@ -354,12 +429,15 @@ export class CompositionLayer {
       }
       this.items = next
     }
+    // createItem devolve grupos soltos; sem este vínculo eles nunca entravam
+    // na cena (o grupo da camada ficava vazio e os elementos não apareciam).
     for (const item of this.items) {
+      if (item.group.parent !== this.group) this.group.add(item.group)
       item.group.renderOrder = 200 + this.items.indexOf(item) * 10
     }
   }
 
-  /** Reconstrução completa — mantida para rebuilt quando a ordem/conjunto mudar de forma não incremental. */
+  /** Reconstrução completa — usada quando a cena/template é trocada. */
   rebuild(elements: CompositionElement[], assets: StageAssets, viewWidth: number, viewHeight: number): void {
     this.elements = elements
     this.assets = assets
@@ -371,6 +449,7 @@ export class CompositionLayer {
       const rendered = createItem(element, assets, viewWidth, viewHeight, this.items.length)
       if (rendered) {
         rendered.group.renderOrder = 200 + this.items.length * 10
+        this.group.add(rendered.group)
         this.items.push(rendered)
       }
     }
@@ -404,12 +483,28 @@ export class CompositionLayer {
       group.position.set(x, y, group.position.z)
       group.scale.setScalar(scale)
       const opacity = Math.max(0, Math.min(1, element.opacity))
-      group.visible = opacity > 0.01
+      group.visible = element.visible && opacity > 0.01
       if (item.wave) {
         const width = (element.width / 100) * this.viewWidth
         const height = (element.height / 100) * this.viewHeight
         item.wave.update(args.frame.waveform, -width / 2, 0, width, height / 2, opacity * (0.65 + args.frame.energy * 0.35))
       }
+      if (item.spectrum) {
+        item.spectrum.update(args.frame.bars, {
+          width: (element.width / 100) * this.viewWidth,
+          height: (element.height / 100) * this.viewHeight,
+          opacity,
+          color: element.color,
+          color2: element.color2,
+          gradient: element.gradient,
+          glow: element.glow,
+          thickness: element.thickness,
+          sensitivity: element.sensitivity,
+          smoothing: element.smoothing,
+          range: element.frequencyRange,
+        })
+      }
+      if (item.shape) item.shape.setOpacity(opacity)
       if (item.fill) {
         const width = (element.width / 100) * this.viewWidth
         const progress = clamp(args.clip.progress, 0, 1)
@@ -442,6 +537,8 @@ export class CompositionLayer {
       item.text?.dispose()
       item.cover?.dispose()
       item.wave?.dispose()
+      item.spectrum?.dispose()
+      item.shape?.dispose()
       item.player?.timeLabel.dispose()
       item.group.traverse((object) => {
         if (object instanceof THREE.Mesh) {
