@@ -54,3 +54,33 @@ Não se trata de remover funcionalidades criativas, mas de reduzir o custo de ex
 ## 10. Documentação
 - `docs/performance/PERFORMANCE_BASELINE.md` (baseline)
 - `docs/performance/PERFORMANCE_OPTIMIZATION_REPORT.md` (evolução, medidos)
+
+## 11. Composição independente por formato (2026-11-26)
+- `config.elements` continua sendo a composição ativa; `elementsByAspect` guarda
+  os layouts de 16:9, 9:16 e 1:1 sob a mesma identidade de elementos.
+- Chave ausente significa “ainda não inicializado” e é semeada com a composição
+  atual na primeira troca; array vazio é escolha explícita do usuário e é
+  preservado. Assim, trocar de formato nunca sobrescreve um layout existente.
+- Copiar e restaurar são ações explícitas no painel de composição; não há
+  sincronização automática entre formatos.
+- Coordenadas permanecem normalizadas em porcentagem, independentes de pixels e
+  do zoom do preview.
+
+## 12. Espectro 2D
+- O espectro é um elemento próprio (`spectrum`), renderizado com planos em
+  `InstancedMesh`, sem extrusão, perspectiva ou profundidade.
+- Os templates `FFTBars` e `SpectrumRing` também usam `PlaneGeometry`; a leitura
+  de áudio continua vindo do mesmo `AudioEngine`, sem um segundo analisador.
+- A amostragem (faixas, sensibilidade, suavização, mínimo/máximo) é uma função
+  pura testável, separada do objeto Three.js.
+
+## 13. Largura de texto editável
+- O limite de 60% da altura do palco existe para a tipografia dos templates e
+  permanece neles. Elementos editáveis usam `allowWide`, pois a largura numérica
+  do inspetor é a fonte de verdade da composição.
+
+## 14. Validação de exportação
+- Dimensões e áudio foram conferidos fora do estado interno do app: `<video>`
+  para `videoWidth`/`videoHeight` e `decodeAudioData` para canais/duração.
+- `ffprobe` não está disponível no ambiente; essa limitação está registrada no
+  relatório de QA em vez de ser tratada como verificação completa.

@@ -1,5 +1,15 @@
 # TASKS — Linha de performance
 
+## QA de personalização e três formatos (concluída em 2026-11-26)
+- [x] Auditar elementos, formatos, áudio, persistência e exportação
+- [x] Corrigir grupos de elementos não anexados à cena
+- [x] Implementar composição independente por formato (16:9 / 9:16 / 1:1)
+- [x] Completar inspetor universal e controles por tipo
+- [x] Redesenhar espectro como 2D plano e reativo
+- [x] Adicionar testes de três formatos, histórico, espectro e resize
+- [x] Validar exportação real nos três formatos
+- [x] Registrar limitações em `docs/qa/QA_REPORT.md`
+
 ## Fase 0 — Baseline (concluída)
 - [x] Medir lint, typecheck, teste e build
 - [x] Gerar documentos de gargalos

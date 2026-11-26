@@ -4,6 +4,24 @@
 Branch: `perf/mobile-memory-rendering-optimization`
 Base: `feat/product-quality-improvements` HEAD `cebed56`
 
+## QA de personalização e três formatos (2026-11-26)
+
+Auditoria completa dos elementos, formatos independentes, espectro 2D e exportação.
+Relatório detalhado: `docs/qa/QA_REPORT.md`.
+
+- Composição independente por formato em `elementsByAspect`, com copiar/restaurar explícitos.
+- 7 tipos de elemento editáveis por arraste e por valores numéricos (X/Y/W/H, rotação, opacidade, camada, bloqueio, duplicação, reset, alinhamento).
+- Espectro reimplementado como `FlatSpectrum` 2D (planos, sem extrusão), reativo ao áudio real.
+- Correções de causa raiz: grupos de elementos não anexados à cena, player/forma sem reescala, título do player vazando, largura de texto limitada, glow acumulativo, espectro 3D.
+- Exportação real validada nos três formatos com `<video>` + `decodeAudioData` (dimensões, duração e áudio estéreo).
+
+Números desta execução:
+
+- `npm run typecheck`: 0 erros
+- `npm run lint`: 0 warnings
+- `npm run test`: **192/192 em 36 arquivos**
+- `npm run build`: 875,57 kB / 241,71 kB gzip (3,85 s)
+
 ## Índice de fases
 
 | Fase | Commit | Status | Principais alterações |

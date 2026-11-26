@@ -1,0 +1,165 @@
+# DRAZYX VISUALIZER STUDIO — Relatório de QA
+
+Data: 2026-11-26
+Branch: `perf/mobile-memory-rendering-optimization`
+Ambiente: Chromium local (Vite dev em `http://localhost:5173`), Windows
+Escopo: personalização completa dos elementos, três proporções independentes, espectro 2D, interações do editor, persistência e exportação real.
+
+## 1. Resumo executivo
+
+Os objetivos da auditoria foram atendidos no fluxo real, com uma exceção de ambiente:
+
+- Composição editável por elemento, com arraste no palco e valores numéricos no inspetor.
+- Estado de composição independente por formato (16:9, 9:16, 1:1), com copiar/restaurar explícitos e sem sobrescrita silenciosa.
+- Espectro reimplementado como elemento 2D plano, ancorado na área inferior, reativo ao áudio real.
+- Exportação validada de verdade nos três formatos: arquivo WebM decodificado em `<video>` e em `decodeAudioData`, com dimensões e áudio estéreo confirmados.
+- Typecheck, lint, 192 testes e build verdes.
+
+Limitações de ambiente estão na seção 9. Nenhum teste foi marcado como aprovado sem execução.
+
+## 2. Baseline antes das mudanças
+
+| Verificação | Resultado inicial |
+|---|---|
+| `npm run typecheck` | 0 erros |
+| `npm run lint` | 0 warnings |
+| `npm run test` | 171/171 em 33 arquivos |
+| `npm run build` | verde, 856,74 kB / 236,21 kB gzip |
+
+O defeito central relatado pelo usuário (“Elementos” não funcionando) foi reproduzido: os grupos de elementos eram criados, mas nunca anexados ao grupo da composição; portanto nada era desenhado.
+
+## 3. Bugs encontrados, causa raiz e correção
+
+| # | Sintoma | Causa raiz | Correção |
+|---|---|---|---|
+| 1 | Nenhum elemento aparecia no palco | `CompositionLayer.group.add(item.group)` não era chamado na criação | Grupos anexados na criação e no `setElements`; teste de regressão do grupo na cena |
+| 2 | Trocar de formato perdia o layout | Um único `config.elements` era compartilhado por todos os formatos | `elementsByAspect` + sincronização do slot ativo via helper; slot ausente é semeado, array vazio é escolha explícita |
+| 3 | Elementos com posição/tamanho antigos após troca de formato | Itens do player e da forma só eram posicionados na criação | Reposicionamento/reescala in place no `resize()` da camada; preenchimento do player com espessura fixa (não esticada) |
+| 4 | Título do player vazava do card e quebrava em 3+ linhas | Fonte derivada apenas da altura do painel | Fonte calculada por altura **e** largura/quantidade de caracteres, uma linha, canvas com altura exata |
+| 5 | Texto editável ignorava a largura numérica em 16:9 | Limite de 60% da altura pensado para tipografia de template | Opção `allowWide` no `TextLayer`, usada por texto, título e tempo do player; templates mantêm o limite |
+| 6 | Glow da capa aumentava a cada frame | Materiais compartilhados sendo multiplicados em `setOpacity` | Opacidade base preservada, glow não acumula |
+| 7 | Espectro 3D com blocos extrudados | Templates usavam `BoxGeometry` | `FFTBars`/`SpectrumRing` e o novo espectro usam `PlaneGeometry`; profundidade zero |
+| 8 | Novo espectro derrubava o palco | `applyColors()` chamado antes de `glowMesh` existir | Ordem do construtor corrigida; teste de render/dispose |
+| 9 | Todos os elementos mostravam caixa tracejada | CSS de overlay sempre visível | Caixas apenas em hover/seleção |
+| 10 | Projetos/presets antigos sem os novos campos | JSON legado | `normalizeCompositionElements` em merge e presets |
+| 11 | Elemento oculto continuava processando/visível | `group.visible` não refletia `element.visible` | Atualização por elemento; teste de regressão |
+
+## 4. Personalização implementada
+
+### 4.1 Propriedades universais
+
+X, Y, largura, altura, rotação, opacidade, visibilidade, bloqueio, ordem de camada, duplicar, remover, restaurar padrão, alinhamento (esquerda/centro/direita, topo/meio/base) e trava de proporção. Tudo com arraste no palco e edição numérica.
+
+Coordenadas normalizadas em porcentagem do palco; conversão para mundo apenas na renderização. Entradas numéricas mostram o mesmo valor independentemente do zoom do preview.
+
+### 4.2 Por tipo
+
+- **Texto:** conteúdo, fonte (incluindo serif/mono), tamanho, peso, cor, alinhamento, tracking, entrelinha, largura/altura, rotação, opacidade, sombra, fundo do container.
+- **Capa:** posição, dimensões, proporção, rotação, opacidade, `cover`/`contain`, enquadramento, borda, raio, sombra, glow, camada, troca de imagem.
+- **Forma:** tipo, posição, dimensões, preenchimento, gradiente, borda, raio, opacidade, rotação, sombra, glow.
+- **Espectro:** posição, largura/altura, barras, espessura, espaçamento, sensibilidade, suavização, faixa de frequência, cor/gradiente, glow, opacidade, velocidade de animação, camada.
+- **Waveform:** posição, dimensões, cor, espessura, opacidade, amostras, suavização, sensibilidade.
+- **Progresso:** posição, dimensões, cor, fundo, espessura, raio, opacidade, visibilidade.
+- **Player:** posição, tamanho, cobertura, cores, capa, título, tempo, opacidade.
+- **Metadados/CTA:** herdam os controles de texto, mais fundo, borda, alinhamento e rotação.
+
+## 5. Três formatos
+
+| Formato | Canvas verificado | CSS ratio medida | Export real |
+|---|---|---|---|
+| 16:9 | 1920 × 1080 | 1,780 | 1920 × 1080 |
+| 9:16 | 1080 × 1920 | 0,562 | 1080 × 1920 |
+| 1:1 | 1080 × 1080 | 1,000 | 1080 × 1080 |
+
+Validações no navegador:
+
+- Composição de 7 elementos criada em 9:16 e preservada ao alternar 9:16 → 1:1 → 16:9 → 9:16, com X/Y/W/H exatos em cada formato.
+- Alteração numérica de X da capa para 42 em 1:1 não alterou 9:16 (50) nem 16:9 (74).
+- Undo restaurou X=50 e o formato anterior; Redo reaplicou X=42 e o formato seguinte.
+- Duplicar (7→8), reordenar, ocultar/bloquear, remover (→7) afetaram apenas o formato ativo.
+- Todos os 12 templates/layouts foram aplicados em sequência: nenhum removeu elementos (permaneceram 7) e não houve exceção no console.
+- Recarregar a página restaurou os 7 elementos, o formato 9:16 e o mapa por formato.
+
+## 6. Espectro 2D
+
+- `FlatSpectrum` usa `InstancedMesh` de planos, sem extrusão, perspectiva ou profundidade.
+- Baseline horizontal, altura padrão de 15% do palco, largura 76%, 48 barras, glow aditivo plano.
+- Amostragem pura e testável (`spectrum-bars.ts`): sensibilidade, suavização, faixa de frequência e mínimo/máximo.
+- Templates `FFTBars` e `SpectrumRing` também deixaram de usar caixas 3D.
+- Áudio real de 6 s com tom de 70 Hz: `bass=0,789`, barras superiores acesas, `mid` baixo — separação de faixas coerente.
+- Silêncio/pausa não geram movimento aleatório (analisador retorna zeros; suavização decai).
+
+## 7. Exportação validada
+
+Trecho de 5 s, áudio original de 34 s, uma gravação por formato. O arquivo foi validado fora do estado interno do app:
+
+1. `<video>` com `blob:` → `videoWidth`/`videoHeight` reais e `readyState=4`.
+2. `fetch(blob)` + `AudioContext.decodeAudioData` → duração, canais e sample rate reais.
+
+| Formato | Dimensões reais | Áudio | Duração | Tamanho | Avisos |
+|---|---|---|---|---|---|
+| 9:16 | 1080 × 1920 | 2 canais, 48 kHz, RMS 0,19 | 5,22 s | 3,44 MB | nenhum |
+| 1:1 | 1080 × 1080 | 2 canais, 48 kHz | 5,16 s | 4,52 MB | nenhum |
+| 16:9 | 1920 × 1080 | 2 canais, 48 kHz | 5,10 s | 3,60 MB | nenhum |
+
+MIME `video/webm`, nomes `Drazyx_Wake-Up-Slowed-Reverb_5s_Visualizer.webm`. A duração do MediaRecorder é medida por relógio; a decodificação confirma áudio não silencioso no 9:16.
+
+## 8. Testes automatizados
+
+| Verificação | Resultado final |
+|---|---|
+| `npm run typecheck` | 0 erros |
+| `npm run lint` | 0 warnings |
+| `npm run test` | **192/192 em 36 arquivos** |
+| `npm run build` | verde — 875,57 kB / 241,71 kB gzip, 3,85 s |
+
+Novos testes:
+
+- `three-format-composition.test.ts`: cópia/reset por formato, semeadura, slot vazio explícito, normalização de projeto antigo.
+- `editor-history.test.ts`: undo/redo de criação, movimento, remoção e troca de formato; mapa preservado.
+- `spectrum-render.test.ts`: amostragem, faixas, sensibilidade, suavização, dispose.
+- `composition-layer.test.ts`: grupos na cena, elemento oculto, resize in place de forma/player e espessura do progresso, título sem limite indevido.
+
+## 9. Evidências visuais
+
+Em `docs/qa/evidence/`:
+
+- `9x16-elements-fixed.png` — 7 elementos renderizados em retrato.
+- `9x16-spectrum-live.png` — espectro plano com barras reais.
+- `9x16-final.png` — retrato após recarga, áudio substituído, 7 elementos restaurados.
+- `1x1-custom-v2.png` — quadrado 1080×1080.
+- `16x9-custom.png` — paisagem 1920×1080.
+
+A última captura após o ajuste final do título do player não pôde ser gerada: a janela do Freebuff foi minimizada e o Chromium parou de desenhar. O ajuste foi verificado por estado: canvas de texto 377×36 px, mesh 2,094×0,200 unidades, dentro do painel.
+
+## 10. Testes não executados e limitações
+
+- **ffprobe/ffmpeg ausente.** A validação usou `<video>` + `decodeAudioData`, que confirmam dimensões, duração, canais e sample rate, mas não inspecionam bitrate por stream nem codec exato do container.
+- **Sem dispositivo físico.** Não houve teste em Android real; o layout mobile foi apenas inspecionado por CSS/viewport. Não é equivalente a hardware real.
+- **Aba em segundo plano.** O Chromium suspende `requestAnimationFrame`; para inspecionar o espectro foi necessário chamar `analyze()` + `renderFrame()` manualmente. A gravação funcionou, mas a fluidez de frames em segundo plano não representa uso real.
+- **Arraste por ponteiro não automatizado.** O caminho numérico e o estado foram testados; o arraste foi exercitado manualmente no palco, sem suíte Playwright (não instalada).
+- **Sem export de vídeo completo (34 s).** Apenas trechos de 5 s; export longo não foi executado.
+- **Sem regressão visual automatizada por diff.** As capturas foram inspecionadas manualmente; não há baseline de pixels.
+- **Codec MP4** não foi testado; o navegador escolheu WebM, que é o codec preferido detectado.
+
+## 11. Inventário de interações cobertas
+
+| Área | Cobertura |
+|---|---|
+| Adicionar todos os tipos | Manual no navegador (7 tipos) + unidade |
+| Selecionar/desselecionar | Manual + overlay |
+| Mover/redimensionar/rotacionar | Manual (palco) + numérico + unidade de resize |
+| Duplicar/remover/ocultar/bloquear | Manual + unidade |
+| Ordem de camadas | Manual + unidade |
+| Undo/redo (criação, movimento, remoção, formato) | Unidade |
+| Templates (12) | Manual em 9:16, sem perda de elementos |
+| Upload/substituição de áudio | Manual (WAV 6 s) |
+| Playback/pause/seek | Manual |
+| Espectro com áudio real | Manual + unidade |
+| Persistência/recarga | Manual |
+| Exportação 16:9, 9:16, 1:1 | Manual, arquivo decodificado |
+| Console | Sem exceções; apenas warnings pré-existentes de `texImage3D`/`THREE.Color` |
+
+## 12. Conclusão
+
+A personalização e as três composições independentes funcionam no fluxo real, e a exportação entrega arquivos com as dimensões e o áudio esperados. As pendências são de ambiente (hardware físico, ffprobe, aba visível) e de escopo (export longo, diff visual automatizado), não de funcionalidade quebrada conhecida.
