@@ -1,5 +1,17 @@
 # TASKS — Linha de performance
 
+## Segunda rodada de QA e personalização (concluída em 2026-11-29)
+- [x] Reproduzir T5 e player com áudio/capa reais de `src/tests`
+- [x] Corrigir barras sobre metadados e ícone de transporte do T5
+- [x] Corrigir ordem de render do título do player e trilha invisível
+- [x] Adicionar botão play/pause e controles de capa/tempo/tamanho ao player
+- [x] Criar defaults sem sobreposição por tipo e proporção
+- [x] Corrigir raio/borda de formas não quadradas
+- [x] Adicionar amplitude/suavização ao waveform e remover seno no silêncio
+- [x] Semear geometria nativa na primeira troca de formato
+- [x] Criar template BASE LIVRE sem conteúdo assado
+- [x] Rodar typecheck, lint, 197 testes, build e exportação real
+
 ## QA de personalização e três formatos (concluída em 2026-11-26)
 - [x] Auditar elementos, formatos, áudio, persistência e exportação
 - [x] Corrigir grupos de elementos não anexados à cena

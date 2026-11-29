@@ -110,8 +110,8 @@ MIME `video/webm`, nomes `Drazyx_Wake-Up-Slowed-Reverb_5s_Visualizer.webm`. A du
 |---|---|
 | `npm run typecheck` | 0 erros |
 | `npm run lint` | 0 warnings |
-| `npm run test` | **192/192 em 36 arquivos** |
-| `npm run build` | verde — 875,57 kB / 241,71 kB gzip, 3,85 s |
+| `npm run test` | **197/197 em 36 arquivos** |
+| `npm run build` | verde — 879,78 kB / 242,82 kB gzip, 6,41 s |
 
 Novos testes:
 
@@ -160,6 +160,33 @@ A última captura após o ajuste final do título do player não pôde ser gerad
 | Exportação 16:9, 9:16, 1:1 | Manual, arquivo decodificado |
 | Console | Sem exceções; apenas warnings pré-existentes de `texImage3D`/`THREE.Color` |
 
-## 12. Conclusão
+## 12. Segunda rodada — correções visuais e personalização
+
+Após a primeira entrega, o usuário reportou que ainda havia elementos com problemas e que a personalização não era total. A reprodução com o áudio/capa reais (`src/tests/song/Wake Up.wav` e `src/tests/img/cover wake up.jpg`) confirmou:
+
+| # | Problema reproduzido | Causa raiz | Correção |
+|---|---|---|---|
+| 12 | Barras do layout 05 cobriam DRAZYX/álbum e sobrava um vão enorme | `barsTop` era usado como **base** e crescia para cima, invadindo o texto; baseline ficava longe do progresso | Baseline acima da trilha, altura limitada por `albumBottom` e área disponível; barras preenchem o vão sem tocar metadados |
+| 13 | Ícone de transporte do T5 apontava para baixo e encostava nas barras de pausa | Triângulo rotacionado −90° com escala grande | Triângulo aponta para a direita, escala menor e espaçamento do par play/pause |
+| 14 | Título do player de composição não aparecia | Painel (`renderOrder` maior, `depthWrite:false`) era desenhado **depois** do título e o cobria | Painel desenha primeiro; título, trilha, botão e tempo têm ordens crescentes; teste de regressão |
+| 15 | Trilha do progresso do player era invisível | Trilha usava a mesma cor do painel | Trilha usa a cor de destaque com 24% de opacidade; preenchimento continua real |
+| 16 | Player não tinha botão, tempo/capa opcionais, tamanho de título/capa | Renderer só desenhava painel/capa/título/tempo | Player ganhou botão play/pause em WebGL, cor/tamanho do botão, tamanho da capa, tamanho do título e toggles de capa/tempo/botão |
+| 17 | Adicionar todos os elementos empilhava tudo no centro | Defaults fixos `x=50`, `y` genérico | Layout inicial por tipo e proporção, sem sobreposição (teste pairwise); textos seguintes deslocam o Y e recebem nome numerado |
+| 18 | Forma com raio/borda esticava os cantos em elementos largos | Textura quadrada redimensionada sem respeitar a proporção | `FlatShape` desenha a textura na proporção do elemento (limitada a 2048 px) |
+| 19 | Waveform não tinha sensibilidade/suavização e tremia sem áudio | Amplitudes fixas e seno artificial quando não havia dados | Controles de amplitude/suavização; silêncio gera linha reta; suavização temporal |
+| 20 | Primeira troca de formato copiava a geometria de 16:9 para 9:16 | Seed clonava posições/tamanhos do formato atual | Seed usa a **geometria nativa** do novo formato, preservando ids, conteúdo e estilo; layouts já editados continuam intocados |
+| 21 | Templates assados impediam uma composição 100% em Elementos | Todos os layouts desenham capa/textos/player próprios | Novo template **BASE LIVRE**: só fundo neutro, sem conteúdo assado, exposto na galeria |
+
+### Validação desta rodada
+
+- `npm run typecheck`: 0 erros; `npm run lint`: 0 warnings; `npm run test`: **197/197**; `npm run build`: verde.
+- Navegador: áudio de 2:27 e capa reais carregados; 7 elementos na BASE LIVRE, cada um visível e sem duplicação de template.
+- Player: toggles de capa/tempo/botão testados via UI real (checkbox), cor do botão, tamanho da capa e do título aplicados sem recriar a cena inteira; capa oculta e restaurada.
+- Raio/borda da forma conferidos com textura 2276×256 para uma forma 40:8 (cantos circulares, sem esticamento).
+- Três formatos capturados: `final-blank-16x9.png`, `final-blank-9x16.png`, `final-blank-1x1.png`.
+- T5 antes/depois: `t5-16x9-before.png`, `t5-16x9-after.png`, `final-t5-16x9.png`.
+- Exportação revalidada após as mudanças: WebM 1920×1080, 5,22 s, 3,82 MB, áudio estéreo 48 kHz, sem avisos.
+
+## 13. Conclusão
 
 A personalização e as três composições independentes funcionam no fluxo real, e a exportação entrega arquivos com as dimensões e o áudio esperados. As pendências são de ambiente (hardware físico, ffprobe, aba visível) e de escopo (export longo, diff visual automatizado), não de funcionalidade quebrada conhecida.

@@ -1,6 +1,6 @@
 # PROGRESS — Linha de performance (DRAZYX VISUALIZER STUDIO)
 
-Última atualização: 2026-11-25 / 2026-11-26
+Última atualização: 2026-11-25 / 2026-11-29
 Branch: `perf/mobile-memory-rendering-optimization`
 Base: `feat/product-quality-improvements` HEAD `cebed56`
 
@@ -15,12 +15,23 @@ Relatório detalhado: `docs/qa/QA_REPORT.md`.
 - Correções de causa raiz: grupos de elementos não anexados à cena, player/forma sem reescala, título do player vazando, largura de texto limitada, glow acumulativo, espectro 3D.
 - Exportação real validada nos três formatos com `<video>` + `decodeAudioData` (dimensões, duração e áudio estéreo).
 
+### Segunda rodada (2026-11-29)
+
+- Layout 05: barras deixaram de cobrir artista/álbum; ícone play/pause corrigido.
+- Player editável: título visível (ordem de render), trilha visível, botão play/pause real e controles de tamanho/cor/capa/tempo.
+- Defaults por tipo e proporção, sem sobreposição; textos numerados e escalonados.
+- Forma 2D com raio/borda proporcional ao aspecto do elemento.
+- Waveform com amplitude/suavização e sem seno artificial no silêncio.
+- Primeira troca de formato usa geometria nativa, preservando ids/conteúdo/estilo.
+- Template **BASE LIVRE** para composição 100% pelos Elementos.
+- Exportação revalidada: WebM 1920×1080, 5,22 s, áudio estéreo.
+
 Números desta execução:
 
 - `npm run typecheck`: 0 erros
 - `npm run lint`: 0 warnings
-- `npm run test`: **192/192 em 36 arquivos**
-- `npm run build`: 875,57 kB / 241,71 kB gzip (3,85 s)
+- `npm run test`: **197/197 em 36 arquivos**
+- `npm run build`: 879,78 kB / 242,82 kB gzip (6,41 s)
 
 ## Índice de fases
 

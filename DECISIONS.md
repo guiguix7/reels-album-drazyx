@@ -79,7 +79,32 @@ Não se trata de remover funcionalidades criativas, mas de reduzir o custo de ex
   permanece neles. Elementos editáveis usam `allowWide`, pois a largura numérica
   do inspetor é a fonte de verdade da composição.
 
-## 14. Validação de exportação
+## 14. Seed nativo na primeira troca de formato (2026-11-29)
+- Uma proporção ainda não customizada recebe a **geometria nativa** dos tipos
+  (não uma cópia achatada da proporção atual). Ids, textos, cores e estilos são
+  preservados; a partir daí cada formato é independente.
+- Copiar um layout existente continua sendo uma ação explícita no inspetor.
+
+## 15. Template BASE LIVRE
+- Todos os layouts T1–T8 assam capa, textos e/ou player. Para permitir uma
+  composição 100% em Elementos, foi adicionado `blank`, só com fundo neutro.
+- A galeria separa “Base para compor” de “Layouts” e “Estilos”, sem alterar a
+  lista de oito layouts nem o storyboard.
+
+## 16. Player editável
+- O painel do player é desenhado primeiro (`renderOrder` menor) e os conteúdos
+  depois; `depthWrite:false` fazia o painel cobrir o título.
+- A trilha usa a cor de destaque com opacidade baixa (não a cor do painel).
+- Botão play/pause, capa, tempo, tamanho de capa/botão e cor do botão são
+  propriedades do elemento, com defaults retrocompatíveis via normalização.
+
+## 17. Formas 2D
+- O raio/borda são desenhados numa textura com a proporção do elemento; uma
+  textura quadrada esticada transformava cantos circulares em elipses.
+- A textura é limitada a 2048 px de largura para não gastar memória em formas
+  muito largas.
+
+## 18. Validação de exportação
 - Dimensões e áudio foram conferidos fora do estado interno do app: `<video>`
   para `videoWidth`/`videoHeight` e `decodeAudioData` para canais/duração.
 - `ffprobe` não está disponível no ambiente; essa limitação está registrada no
