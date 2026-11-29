@@ -42,8 +42,14 @@ export function computeSpectrumBars(
   for (let i = 0; i < count; i++) {
     const t = count === 1 ? 0.5 : (i + 0.5) / count
     const normalized = from + (to - from) * t
-    const index = clamp(Math.floor(normalized * bars.length), 0, bars.length - 1)
-    const target = clamp(bars[index] * sensitivity, 0, 1)
+    // Interpola entre bandas vizinhas: o nearest puro repetia o mesmo valor em
+    // várias barras e o espectro parecia travado/quadriculado.
+    const position = normalized * Math.max(0, bars.length - 1)
+    const lower = clamp(Math.floor(position), 0, bars.length - 1)
+    const upper = Math.min(bars.length - 1, lower + 1)
+    const fraction = position - lower
+    const sample = bars[lower] * (1 - fraction) + bars[upper] * fraction
+    const target = clamp(sample * sensitivity, 0, 1)
     out[i] = previous ? out[i] * smoothing + target * (1 - smoothing) : target
   }
   return out

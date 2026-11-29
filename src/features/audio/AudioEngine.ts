@@ -375,6 +375,9 @@ export class AudioEngine {
   /** Encerra o trecho armado quando o áudio alcança o fim (chamado por eventos/timer). */
   private checkClipEnd(): void {
     if (this.armedEnd == null) return
+    // Seek reverso é assíncrono: sem esta guarda o timer podia ver o tempo
+    // antigo (já no fim) e encerrar a gravação antes de o áudio voltar ao início.
+    if (this.audio.seeking) return
     // Não exigir audio.paused === false: no fim natural o elemento já está
     // pausado/ended, e a checagem anterior nunca disparava o callback.
     if (this.audio.currentTime < this.armedEnd - 0.015 && !this.audio.ended) return

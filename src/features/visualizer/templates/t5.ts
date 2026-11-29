@@ -1,7 +1,8 @@
 import * as THREE from 'three'
 import type { StageContext, TemplateInstance, TemplateUpdateArgs, VisualTemplate } from '../visual.types'
 import { GradientBackground } from '../objects/background'
-import { FFTBars } from '../objects/bars'
+import { FlatSpectrum } from '../objects/flat-spectrum'
+import { ParticleField } from '../objects/particles'
 import { CoverCard } from '../objects/cover-card'
 import { TextLayer } from '../objects/text-layer'
 import { radialGlowTexture } from '../objects/textures'
@@ -18,7 +19,7 @@ import { mixHex, withAlpha } from '../../palette/palette'
 export const Template05: VisualTemplate = {
   id: 't5',
   name: '05 — ALBUM PLAYER SPLIT',
-  description: 'Capa à esquerda e player com progresso real à direita (empilhado em 9:16).',
+  description: 'Capa com órbitas e poeira reativas; player com espectro estável e progresso real (empilhado em 9:16).',
   build(ctx: StageContext): TemplateInstance {
     const disposables: Array<{ dispose(): void }> = []
     const track = <T extends { dispose(): void }>(item: T): T => {
@@ -47,8 +48,12 @@ export const Template05: VisualTemplate = {
     const panelMaterial = new THREE.MeshBasicMaterial({ color: '#11101a', transparent: true, opacity: 0.9, toneMapped: false })
     const panel = new THREE.Mesh(panelGeometry, panelMaterial)
     panel.renderOrder = 5
-    ctx.scene.add(panel)
-    disposables.push(panelGeometry, panelMaterial)
+    const panelBorderGeometry = new THREE.EdgesGeometry(new THREE.PlaneGeometry(1, 1))
+    const panelBorderMaterial = new THREE.LineBasicMaterial({ color: '#b84dff', transparent: true, opacity: 0.32, toneMapped: false })
+    const panelBorder = new THREE.LineSegments(panelBorderGeometry, panelBorderMaterial)
+    panelBorder.renderOrder = 6
+    ctx.scene.add(panel, panelBorder)
+    disposables.push(panelGeometry, panelMaterial, panelBorderGeometry, panelBorderMaterial)
 
     const panelGlowMaterial = new THREE.SpriteMaterial({ map: radialGlowTexture(), color: '#b84dff', transparent: true, opacity: 0.22, depthWrite: false, blending: THREE.AdditiveBlending })
     const panelGlow = new THREE.Sprite(panelGlowMaterial)
@@ -56,8 +61,15 @@ export const Template05: VisualTemplate = {
     ctx.scene.add(panelGlow)
     disposables.push(panelGlowMaterial)
 
-    const trackTitle = track(new TextLayer({ font: 'title', weight: 700, sizeFrac: 0.058, color: '#f2edf5', tracking: 2, align: 'left', anchor: 'topLeft', lineHeight: 1.3, uppercase: true, wrap: true, panel: { fill: 'rgba(24, 19, 29, 0.94)', border: 'rgba(184, 77, 255, 0.25)', padFrac: 0.035 } }))
+    const trackTitle = track(new TextLayer({ font: 'title', weight: 700, sizeFrac: 0.052, color: '#f2edf5', tracking: 2, align: 'left', anchor: 'topLeft', lineHeight: 1.24, uppercase: true, wrap: true }))
     ctx.scene.add(trackTitle.mesh)
+    // Régua fina sob o título: separa sem a caixa escura que parecia um input.
+    const titleRuleGeometry = new THREE.PlaneGeometry(1, 1)
+    const titleRuleMaterial = new THREE.MeshBasicMaterial({ color: '#b84dff', transparent: true, opacity: 0.75, toneMapped: false })
+    const titleRule = new THREE.Mesh(titleRuleGeometry, titleRuleMaterial)
+    titleRule.renderOrder = 7
+    ctx.scene.add(titleRule)
+    disposables.push(titleRuleGeometry, titleRuleMaterial)
     const artist = track(new TextLayer({ font: 'ui', weight: 500, sizeFrac: 0.042, color: '#a99eae', tracking: 5, align: 'left', anchor: 'topLeft', lineHeight: 1.3, uppercase: true }))
     ctx.scene.add(artist.mesh)
     const album = track(new TextLayer({ font: 'ui', weight: 500, sizeFrac: 0.036, color: '#8d8398', tracking: 4, align: 'left', anchor: 'topLeft', lineHeight: 1.3, uppercase: true }))
@@ -66,20 +78,67 @@ export const Template05: VisualTemplate = {
     const status = track(new TextLayer({ font: 'ui', weight: 500, sizeFrac: 0.032, color: '#a99eae', tracking: 6, align: 'left', anchor: 'topLeft', lineHeight: 1.3, uppercase: true }))
     ctx.scene.add(status.mesh)
 
-    const bars = track(new FFTBars(32, { thickness: 0.045, gap: 0.035, colorA: '#f2edf5', colorB: '#b84dff', orientation: 'row', origin: 'center' }))
-    ctx.scene.add(bars.mesh)
+    // O mesmo espectro 2D dos Elementos: barras estáveis, sem opacidade
+    // pulsando a cada frame (o FFTBars antigo parecia piscar no painel).
+    const spectrum = track(new FlatSpectrum({
+      count: 32,
+      color: '#f2edf5',
+      color2: '#b84dff',
+      gradient: true,
+      glow: 26,
+      thickness: 0.62,
+    }))
+    spectrum.setRenderOrder(20)
+    ctx.scene.add(spectrum.group)
+
+    const spectrumBaselineGeometry = new THREE.PlaneGeometry(1, 1)
+    const spectrumBaselineMaterial = new THREE.MeshBasicMaterial({ color: '#b84dff', transparent: true, opacity: 0.18, depthWrite: false, toneMapped: false })
+    const spectrumBaseline = new THREE.Mesh(spectrumBaselineGeometry, spectrumBaselineMaterial)
+    spectrumBaseline.renderOrder = 19
+    ctx.scene.add(spectrumBaseline)
+    disposables.push(spectrumBaselineGeometry, spectrumBaselineMaterial)
+
+    // Poeira em profundidade: dá vida ao card sem competir com a capa. A
+    // quantidade/opacidade segue o slider “Partículas” de Aparência.
+    const particles = track(new ParticleField({
+      count: 700,
+      area: { x: 24, y: 18, z: 8 },
+      color: '#cf8aff',
+      size: 0.08,
+      opacity: 0.5,
+      seed: 0x7a5,
+    }))
+    particles.points.position.z = -3
+    particles.points.renderOrder = 1
+    ctx.scene.add(particles.points)
+
+    // Dois arcos orbitais atrás da capa: movimento contínuo, sem depender de
+    // sorte aleatória. Reagem aos graves e acompanham a paleta.
+    const orbitGeometry = new THREE.RingGeometry(0.985, 1, 96, 1, 0, Math.PI * 1.25)
+    const orbitMaterialA = new THREE.MeshBasicMaterial({ color: '#cf8aff', transparent: true, opacity: 0.5, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, toneMapped: false })
+    const orbitMaterialB = new THREE.MeshBasicMaterial({ color: '#6b4a9f', transparent: true, opacity: 0.35, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, toneMapped: false })
+    const orbitA = new THREE.Mesh(orbitGeometry, orbitMaterialA)
+    const orbitB = new THREE.Mesh(orbitGeometry, orbitMaterialB)
+    orbitA.renderOrder = 8
+    orbitB.renderOrder = 8
+    ctx.scene.add(orbitA, orbitB)
+    disposables.push(orbitGeometry, orbitMaterialA, orbitMaterialB)
 
     // Trilha e preenchimento do progresso (o preenchimento é o trecho real).
     const progressTrackGeometry = new THREE.PlaneGeometry(1, 1)
-    const progressTrackMaterial = new THREE.MeshBasicMaterial({ color: '#3a3050', transparent: true, opacity: 0.9, toneMapped: false })
+    const progressTrackMaterial = new THREE.MeshBasicMaterial({ color: '#4a3c64', transparent: true, opacity: 0.9, toneMapped: false })
     const progressTrack = new THREE.Mesh(progressTrackGeometry, progressTrackMaterial)
     progressTrack.renderOrder = 20
     const progressFillGeometry = new THREE.PlaneGeometry(1, 1)
     const progressFillMaterial = new THREE.MeshBasicMaterial({ color: '#b84dff', transparent: true, toneMapped: false })
     const progressFill = new THREE.Mesh(progressFillGeometry, progressFillMaterial)
     progressFill.renderOrder = 21
-    ctx.scene.add(progressTrack, progressFill)
-    disposables.push(progressTrackGeometry, progressTrackMaterial, progressFillGeometry, progressFillMaterial)
+    const progressThumbGeometry = new THREE.CircleGeometry(1, 32)
+    const progressThumbMaterial = new THREE.MeshBasicMaterial({ color: '#f2edf5', transparent: true, toneMapped: false })
+    const progressThumb = new THREE.Mesh(progressThumbGeometry, progressThumbMaterial)
+    progressThumb.renderOrder = 23
+    ctx.scene.add(progressTrack, progressFill, progressThumb)
+    disposables.push(progressTrackGeometry, progressTrackMaterial, progressFillGeometry, progressFillMaterial, progressThumbGeometry, progressThumbMaterial)
 
     // Símbolos decorativos de transporte (não são controles de playback).
     const playGeometry = new THREE.CircleGeometry(1, 3)
@@ -95,7 +154,7 @@ export const Template05: VisualTemplate = {
     ctx.scene.add(playGlyph, pauseA, pauseB)
     disposables.push(playGeometry, playMaterial, pauseGeometry, pauseMaterial)
 
-    const timeLabel = track(new TextLayer({ font: 'ui', weight: 500, sizeFrac: 0.03, color: '#8d8398', tracking: 2, align: 'right', anchor: 'topLeft', lineHeight: 1.3, uppercase: false }))
+            const timeLabel = track(new TextLayer({ font: 'ui', weight: 500, sizeFrac: 0.036, color: '#a99eae', tracking: 1.5, align: 'right', anchor: 'topLeft', lineHeight: 1.3, uppercase: false }))
     ctx.scene.add(timeLabel.mesh)
 
     const cta = track(new TextLayer({ font: 'ui', weight: 600, sizeFrac: 0.038, color: '#cf8aff', tracking: 5, align: 'center', lineHeight: 1.3, uppercase: true }))
@@ -109,10 +168,19 @@ export const Template05: VisualTemplate = {
 
     const applyPalette = (colors: PaletteColors): void => {
       background.setColors(colors.top, colors.bottom, colors.backgroundGlow)
+      // O player mantém um acento violeta mesmo quando a capa é dessaturada;
+      // sem isso a barra de progresso sumia no cinza da paleta automática.
+      const playerAccent = mixHex(colors.accent, '#b84dff', 0.65)
       panelGlowMaterial.color.set(colors.accent)
-      bars.setColors(colors.accent, mixHex(colors.accent, '#f2edf5', 0.55))
+      particles.setColor(colors.glow)
+      orbitMaterialA.color.set(colors.glow)
+      orbitMaterialB.color.set(colors.secondary)
+      spectrumBaselineMaterial.color.set(playerAccent)
       cover.setAccent(colors.accent, withAlpha(colors.accent, 0.5))
-      progressFillMaterial.color.set(colors.accent)
+      progressFillMaterial.color.set(playerAccent)
+      progressThumbMaterial.color.set(mixHex(colors.glow, '#f2edf5', 0.55))
+      panelBorderMaterial.color.set(playerAccent)
+      titleRuleMaterial.color.set(playerAccent)
       playMaterial.color.set(colors.glow)
       washMaterial.color.set(colors.accent)
     }
@@ -140,6 +208,8 @@ export const Template05: VisualTemplate = {
         }
 
         background.update(time, 0.24 + visual.glow * 0.3 + bass * 0.16, Math.sin(time * 0.04) * 0.05)
+        particles.update(args.dt, bass, 0.3 + visual.cameraSpeed * 0.8)
+        particles.setOpacity(visual.particleCount * (0.4 + frame.energy * 0.35))
 
         const portrait = viewH > viewW * 1.15
         const coverSize = portrait ? Math.min(viewW * 0.6, viewH * 0.3) : Math.min(viewW * 0.42, viewH * 0.58)
@@ -158,12 +228,25 @@ export const Template05: VisualTemplate = {
         wash.position.set(coverX, coverY, -4.5)
         washMaterial.opacity = 0.07 + frame.energy * 0.04
 
+        // Órbitas: giro lento e oposto, raio respirando com os graves.
+        const orbitRadius = coverSize * (0.56 + bass * 0.035)
+        orbitA.position.set(coverX, coverY, -0.09)
+        orbitB.position.set(coverX, coverY, -0.09)
+        orbitA.scale.setScalar(orbitRadius)
+        orbitB.scale.setScalar(orbitRadius * 1.12)
+        orbitA.rotation.z = time * 0.12
+        orbitB.rotation.z = -time * 0.08 + 1.9
+        orbitMaterialA.opacity = 0.38 + frame.energy * 0.32
+        orbitMaterialB.opacity = 0.24 + frame.mid * 0.26
+
         const panelW = portrait ? viewW * 0.87 : viewW * 0.44
         const panelH = portrait ? viewH * 0.3 : viewH * 0.62
         const panelX = portrait ? 0 : viewW * 0.23
         const panelY = portrait ? -viewH * 0.15 : 0.3
         panel.scale.set(panelW, panelH, 1)
         panel.position.set(panelX, panelY, 0)
+        panelBorder.scale.set(panelW, panelH, 1)
+        panelBorder.position.set(panelX, panelY, 0.012)
         panelGlow.position.set(panelX, panelY, -0.2)
         panelGlow.scale.setScalar(Math.max(panelW, panelH) * 1.3)
 
@@ -175,59 +258,88 @@ export const Template05: VisualTemplate = {
         status.setOpacity(0.85)
         status.mesh.position.set(left, top, 0)
 
-        const titleH = trackTitle.set([type.showTrack ? type.trackTitle : ''], contentW, {
-          panel: { fill: 'rgba(24, 19, 29, 0.94)', border: withAlpha(pal.accent, 0.3), padFrac: 0.035 },
-        })
+        const titleH = trackTitle.set([type.showTrack ? type.trackTitle : ''], contentW, {})
         trackTitle.setOpacity(type.showTrack ? 0.98 : 0)
-        const titleTop = top - panelH * 0.1
+        const titleTop = top - panelH * 0.11
         trackTitle.mesh.position.set(left, titleTop, 0)
+
+        titleRule.scale.set(contentW * 0.18, Math.max(0.008, panelH * 0.004), 1)
+        titleRule.position.set(left + contentW * 0.09, titleTop - titleH - panelH * 0.015, 0.01)
+        titleRule.visible = type.showTrack
 
         const artistH = artist.set([type.showArtist ? type.artistName : ''], contentW, {})
         artist.setOpacity(type.showArtist ? 0.9 : 0)
-        artist.mesh.position.set(left, titleTop - titleH - 0.12, 0)
+        const artistTop = titleTop - titleH - panelH * 0.035
+        artist.mesh.position.set(left, artistTop, 0)
 
         const albumH = album.set([type.showAlbum ? type.albumTitle : ''], contentW, {})
         album.setOpacity(type.showAlbum ? 0.7 : 0)
-        const albumTop = titleTop - titleH - artistH - 0.24
+        const albumTop = artistTop - artistH - panelH * 0.03
         album.mesh.position.set(left, albumTop, 0)
 
         // Progresso real do trecho selecionado.
         const progressW = contentW
-        const progressY = panelY - panelH * 0.35
-        const progressH = Math.max(0.028, panelH * 0.016)
+        const progressY = panelY - panelH * 0.34
+        const progressH = Math.max(0.018, panelH * 0.011)
 
-        // Barras no vão entre o metadado e o progresso: baseline acima da
-        // trilha e altura limitada para nunca cobrir artista/álbum.
+        // Espectro no vão entre o metadado e o progresso. A mesma largura e
+        // baseline do card, mas com o renderizador estável dos Elementos.
         const albumBottom = albumTop - albumH
-        const barsBaseline = progressY + panelH * 0.07
-        const barsAvailable = Math.max(0.08, albumBottom - panelH * 0.04 - barsBaseline)
-        const barsMax = Math.max(0.06, Math.min(panelH * 0.3 + bass * 0.1, barsAvailable))
-        bars.updateRow(left, barsBaseline, contentW, frame.bars, { maxHeight: barsMax, minHeight: 0.02 })
-        bars.setOpacity(0.55 + frame.energy * 0.35)
+        const barsBottom = progressY + panelH * 0.065
+        const barsTop = albumBottom - panelH * 0.025
+        const barsHeight = Math.max(0.12, barsTop - barsBottom)
+        spectrum.group.position.set(left + contentW / 2, barsBottom + barsHeight / 2, 0)
+        spectrum.update(frame.bars, {
+          width: contentW,
+          height: barsHeight,
+          opacity: 0.92,
+          color: mixHex(pal.glow, '#f2edf5', 0.3),
+          color2: mixHex(pal.accent, '#b84dff', 0.65),
+          gradient: true,
+          glow: 30,
+          thickness: 0.62,
+          sensitivity: 1,
+          smoothing: 0.35,
+          range: 'full',
+        })
+        spectrumBaseline.scale.set(contentW, Math.max(0.006, panelH * 0.003), 1)
+        spectrumBaseline.position.set(left + contentW / 2, barsBottom, 0.01)
+        spectrumBaseline.visible = type.showTrack
         progressTrack.scale.set(progressW, progressH, 1)
         progressTrack.position.set(left + progressW / 2, progressY, 0)
-        const filled = Math.max(0.0001, Math.min(1, clip.progress)) * progressW
-        progressFill.scale.set(filled, progressH * 1.6, 1)
+        const progressValue = clip.end > clip.start + 0.01 ? Math.max(0, Math.min(1, clip.progress)) : 0
+        const filled = progressValue * progressW
+        progressFill.scale.set(Math.max(0.001, filled), progressH, 1)
         progressFill.position.set(left + filled / 2, progressY, 0.01)
+        const thumbSize = Math.max(0.024, progressH * 2.1)
+        progressThumb.scale.set(thumbSize, thumbSize, 1)
+        progressThumb.position.set(left + filled, progressY, 0.02)
 
         // Símbolos decorativos abaixo do progresso.
-        const glyphY = progressY - panelH * 0.07
-        const glyphSize = Math.max(0.09, panelH * 0.045)
-        // Triângulo apontando para a direita + duas barras de pausa, sem
-        // sobreposição e sem o antigo triângulo virado para baixo.
-        playGlyph.scale.set(glyphSize * 0.5, glyphSize * 0.5, 1)
-        playGlyph.position.set(left + glyphSize * 0.75, glyphY, 0)
+        const glyphY = progressY - panelH * 0.065
+        const glyphSize = Math.max(0.08, panelH * 0.038)
+        // Só um estado por vez: triângulo quando pausado, duas barras quando
+        // tocando. Mostrar os dois juntos parecia um controle quebrado.
+        const playing = frame.playing
+        playGlyph.visible = !playing
+        pauseA.visible = playing
+        pauseB.visible = playing
+        playGlyph.scale.set(glyphSize * 0.46, glyphSize * 0.46, 1)
+        playGlyph.position.set(left + glyphSize * 0.65, glyphY, 0)
         playGlyph.rotation.z = 0
-        pauseA.scale.set(glyphSize * 0.16, glyphSize * 0.9, 1)
-        pauseA.position.set(left + glyphSize * 1.85, glyphY, 0)
-        pauseB.scale.set(glyphSize * 0.16, glyphSize * 0.9, 1)
-        pauseB.position.set(left + glyphSize * 2.2, glyphY, 0)
+        pauseA.scale.set(glyphSize * 0.16, glyphSize * 0.86, 1)
+        pauseA.position.set(left + glyphSize * 0.5, glyphY, 0)
+        pauseB.scale.set(glyphSize * 0.16, glyphSize * 0.86, 1)
+        pauseB.position.set(left + glyphSize * 0.82, glyphY, 0)
 
-        timeLabel.set([`${formatClock(clip.start + clip.progress * (clip.end - clip.start))} / ${formatClock(clip.end)}`], contentW * 0.5, {})
+        const clipStart = Math.max(0, clip.start)
+        const clipEnd = Math.max(clipStart + 0.5, clip.end)
+        const currentTime = clipStart + progressValue * (clipEnd - clipStart)
+        timeLabel.set([`${formatClock(currentTime)} / ${formatClock(clipEnd)}`], contentW * 0.5, {})
         timeLabel.setOpacity(0.75)
         timeLabel.mesh.position.set(left + contentW * 0.5, glyphY - glyphSize * 0.4, 0)
 
-        const ctaOpacity = type.showCta && clip.progress > 0.84 ? Math.min(1, (clip.progress - 0.84) / 0.08) : 0
+        const ctaOpacity = type.showCta && progressValue > 0.84 ? Math.min(1, (progressValue - 0.84) / 0.08) : 0
         cta.set([type.ctaText], viewW * 0.8, { color: pal.glow })
         cta.setOpacity(ctaOpacity)
         // CTA sempre dentro da zona segura inferior (o painel não o cobre).

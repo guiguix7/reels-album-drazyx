@@ -31,9 +31,12 @@ interface RenderedElement {
     cover?: CoverCard
     title?: TextLayer
     button?: { triangle: THREE.Mesh; pauseA: THREE.Mesh; pauseB: THREE.Mesh }
+    thumb?: THREE.Mesh<THREE.CircleGeometry, THREE.MeshBasicMaterial>
+    showButton?: boolean
     timeLabelLines?: string[]
     titleLines?: string[]
   }
+  progressThumb?: THREE.Mesh<THREE.CircleGeometry, THREE.MeshBasicMaterial>
   materials: THREE.Material[]
 }
 
@@ -144,10 +147,12 @@ function updateExistingItem(item: RenderedElement, element: CompositionElement, 
     const width = (element.width / 100) * viewWidth
     const height = (element.height / 100) * viewHeight
     item.progressTrack?.scale.set(Math.max(0.001, width), Math.max(0.001, height), 1)
+    if (item.progressTrack) item.progressTrack.material.opacity = element.opacity * 0.55
     item.fill.scale.x = Math.max(0.001, width)
     item.fill.scale.y = Math.max(0.001, height)
     item.fill.position.x = -width / 2
     item.fill.material.opacity = element.opacity
+    if (item.progressThumb) item.progressThumb.material.opacity = element.opacity
   }
   if (item.shape) {
     item.shape.mesh.scale.set(
@@ -162,10 +167,18 @@ function updateExistingItem(item: RenderedElement, element: CompositionElement, 
     player.cover?.setOpacity(element.opacity)
     player.title?.setOpacity(element.opacity)
     player.timeLabel.setOpacity(element.opacity * 0.8)
+    player.panel.material.opacity = element.opacity * 0.92
+    player.track.material.opacity = element.opacity * 0.24
+    player.fill.material.opacity = element.opacity
+    if (player.thumb) player.thumb.material.opacity = element.opacity
+    if (player.button) {
+      const buttonMaterial = player.button.triangle.material
+      if (!Array.isArray(buttonMaterial)) buttonMaterial.opacity = element.opacity
+    }
   }
-  for (const material of item.materials) {
-    if (material.opacity !== undefined) material.opacity = element.opacity
-  }
+  // Não sobrescrever a opacidade base de trilhas/painéis: cada peça tem seu
+  // próprio multiplicador (trilha 24–35%, painel 92%). O loop antigo deixava
+  // a trilha do progresso com a mesma cor do preenchimento e parecia cheia.
 }
 
 function createItem(
@@ -301,7 +314,7 @@ function createItem(
     title.mesh.renderOrder = 210 + index * 10
     group.add(title.mesh)
 
-    const barH = Math.max(0.022, height * 0.04)
+    const barH = Math.max(0.024, height * 0.04)
     const barY = -height / 2 + margin + barH / 2
     const buttonSize = element.playerShowButton
       ? clamp((height * element.playerButtonScale) / 100, height * 0.12, height * 0.45)
@@ -344,10 +357,16 @@ function createItem(
     fill.scale.set(progressWidth, barH, 1)
     fill.position.set(progressLeft + progressWidth / 2, barY, 0.04)
     fill.renderOrder = 212 + index * 10
-    group.add(track, fill)
-    materials.push(trackMaterial, fillMaterial)
+    const thumbMaterial = new THREE.MeshBasicMaterial({ color: '#f2edf5', transparent: true, opacity: element.opacity, depthWrite: false, toneMapped: false })
+    const thumb = new THREE.Mesh(new THREE.CircleGeometry(1, 24), thumbMaterial)
+    const thumbSize = Math.max(0.018, barH * 1.35)
+    thumb.scale.set(thumbSize, thumbSize, 1)
+    thumb.position.set(progressLeft, barY, 0.05)
+    thumb.renderOrder = 215 + index * 10
+    group.add(track, fill, thumb)
+    materials.push(trackMaterial, fillMaterial, thumbMaterial)
 
-    const timeFont = Math.max(0.016, height * 0.06)
+    const timeFont = Math.max(0.022, height * 0.09)
     const timeLabel = new TextLayer({
       font: 'ui',
       weight: 500,
@@ -361,7 +380,9 @@ function createItem(
     const timeLabelLines = ['0:00 / 0:00']
     timeLabel.set(timeLabelLines, progressWidth * 0.55, {})
     timeLabel.setOpacity(element.opacity * 0.8)
-    timeLabel.mesh.position.set(textRight, barY + barH * 2.6, 0.03)
+    // O texto é ancorado no canto superior esquerdo e alinhado à direita
+    // dentro do canvas; recuar a largura evita desenhá-lo fora do painel.
+    timeLabel.mesh.position.set(textRight - progressWidth * 0.55, barY + barH * 2.4, 0.03)
     timeLabel.mesh.visible = element.playerShowTime
     timeLabel.mesh.renderOrder = 214 + index * 10
     group.add(timeLabel.mesh)
@@ -377,6 +398,8 @@ function createItem(
       title,
       track,
       button: { triangle, pauseA, pauseB },
+      thumb,
+      showButton: element.playerShowButton,
       timeLabelLines,
       titleLines: [element.text],
     }
@@ -385,7 +408,7 @@ function createItem(
 
   if (element.type === 'progress') {
     const trackGeometry = new THREE.PlaneGeometry(1, 1)
-    const trackMaterial = new THREE.MeshBasicMaterial({ color: element.color2, transparent: true, opacity: element.opacity * 0.35, depthWrite: false })
+    const trackMaterial = new THREE.MeshBasicMaterial({ color: element.color2, transparent: true, opacity: element.opacity * 0.55, depthWrite: false })
     const track = new THREE.Mesh(trackGeometry, trackMaterial)
     track.scale.set(width, height, 1)
     track.renderOrder = 220 + index * 10
@@ -396,9 +419,16 @@ function createItem(
     fill.scale.set(width, height, 1)
     fill.position.z = 0.01
     fill.renderOrder = 221 + index * 10
-    group.add(track, fill)
-    materials.push(trackMaterial, fillMaterial)
+    const thumbMaterial = new THREE.MeshBasicMaterial({ color: '#f2edf5', transparent: true, opacity: element.opacity, depthWrite: false, toneMapped: false })
+    const thumb = new THREE.Mesh(new THREE.CircleGeometry(1, 24), thumbMaterial)
+    const progressThumbSize = Math.max(0.016, height * 0.7)
+    thumb.scale.set(progressThumbSize, progressThumbSize, 1)
+    thumb.position.set(-width / 2, 0, 0.02)
+    thumb.renderOrder = 222 + index * 10
+    group.add(track, fill, thumb)
+    materials.push(trackMaterial, fillMaterial, thumbMaterial)
     rendered.fill = fill
+    rendered.progressThumb = thumb
     return rendered
   }
 
@@ -561,24 +591,42 @@ export class CompositionLayer {
         item.fill.scale.x = Math.max(0.001, width * progress)
         item.fill.position.x = -width / 2 + (width * progress) / 2
         item.fill.material.opacity = opacity
+        if (item.progressThumb) item.progressThumb.position.x = -width / 2 + width * progress
       }
       if (item.player) {
         const progress = clamp(args.clip.progress, 0, 1)
         const player = item.player
+        player.panel.material.opacity = opacity * 0.92
+        player.track.material.opacity = opacity * 0.24
+        player.fill.material.opacity = opacity
+        if (player.thumb) player.thumb.material.opacity = opacity
         player.fill.scale.x = Math.max(0.001, player.progressWidth * progress)
         player.fill.position.x = player.progressLeft + (player.progressWidth * progress) / 2
+        if (player.thumb) player.thumb.position.x = player.progressLeft + player.progressWidth * progress
+        // Um estado por vez: play quando pausado, pause quando tocando.
+        const playing = args.frame.playing
+        if (player.button) {
+          const show = player.showButton !== false
+          player.button.triangle.visible = show && !playing
+          player.button.pauseA.visible = show && playing
+          player.button.pauseB.visible = show && playing
+        }
         const second = Math.floor(t)
         if (second !== player.lastSecond) {
           player.lastSecond = second
-          const current = args.clip.start + progress * Math.max(0.001, args.clip.end - args.clip.start)
-          player.timeLabel.set([`${formatClock(current)} / ${formatClock(args.clip.end)}`], player.progressWidth * 0.55, {})
+          const start = Math.max(0, args.clip.start)
+          const end = Math.max(start + 0.5, args.clip.end)
+          const current = start + progress * (end - start)
+          player.timeLabel.set([`${formatClock(current)} / ${formatClock(end)}`], player.progressWidth * 0.55, {})
           player.timeLabel.setOpacity(opacity * 0.8)
         }
       }
       if (item.text) item.text.setOpacity(opacity)
       if (item.cover) item.cover.setOpacity(opacity)
       if (item.player?.title) item.player.title.setOpacity(opacity)
-      for (const material of item.materials) material.opacity = opacity
+      // Trilha e painel mantêm seus multiplicadores; só o preenchimento usa 100%.
+      if (item.progressTrack) item.progressTrack.material.opacity = opacity * 0.55
+      if (item.progressThumb) item.progressThumb.material.opacity = opacity
     }
   }
 

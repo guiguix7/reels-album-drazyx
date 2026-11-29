@@ -5,8 +5,11 @@
 
 /** Média normalizada (0–1) de um trecho do espectro em bytes. */
 export function averageByteRange(data: Uint8Array, fromIndex: number, toIndex: number): number {
-  const start = Math.max(0, Math.min(data.length, Math.ceil(fromIndex)))
-  const end = Math.max(start, Math.min(data.length, Math.ceil(toIndex)))
+  if (toIndex <= fromIndex) return 0
+  const start = Math.max(0, Math.min(data.length, Math.floor(fromIndex)))
+  // Faixas logarítmicas graves são menores que 1 bin. Ceil nos dois lados
+  // gerava intervalo vazio e barras zeradas intercaladas no espectro.
+  const end = Math.max(start + 1, Math.min(data.length, Math.ceil(toIndex)))
   if (end <= start) return 0
   let sum = 0
   for (let i = start; i < end; i++) sum += data[i]

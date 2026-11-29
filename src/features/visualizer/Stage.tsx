@@ -24,6 +24,7 @@ export function Stage({ canvasRef }: { canvasRef: React.RefObject<HTMLCanvasElem
   const quality = useProjectStore((s) => s.config.quality)
   const clipStart = useProjectStore((s) => s.config.clipStart)
   const clipDuration = useProjectStore((s) => s.config.clipDuration)
+  const audioDuration = useProjectStore((s) => s.audioMeta?.duration ?? null)
   const visual = useProjectStore((s) => s.config.visual)
   const type = useProjectStore((s) => s.config.type)
   const palette = useProjectStore((s) => s.config.palette)
@@ -93,10 +94,11 @@ export function Stage({ canvasRef }: { canvasRef: React.RefObject<HTMLCanvasElem
 
   // Trecho selecionado (fonte de verdade para o storyboard)
   useEffect(() => {
-    const duration = getAudioEngine().getMeta().duration
-    const end = getClipEnd({ clipStart, clipDuration }, duration || null)
+    // O áudio pode terminar de carregar depois do primeiro render; sem a
+    // duração nas dependências o fim do trecho ficava desatualizado.
+    const end = getClipEnd({ clipStart, clipDuration }, audioDuration)
     engineRef.current?.setClip(clipStart, end)
-  }, [clipStart, clipDuration])
+  }, [clipStart, clipDuration, audioDuration])
 
   // Config visual/tipográfica
   useEffect(() => {

@@ -56,10 +56,11 @@ void main() {
   col.g = texture2D(tDiffuse, uv).g;
   col.b = texture2D(tDiffuse, uv - offset).b;
 
-  col *= 1.0 - uScan * 0.10 * (0.5 + 0.5 * sin(uv.y * 760.0 + uTime * 2.0));
+  // Scanlines fixas: a variação temporal fazia a imagem cintilar.
+  col *= 1.0 - uScan * 0.10 * (0.5 + 0.5 * sin(uv.y * 760.0));
   col *= 1.0 - uVignette * smoothstep(0.18, 0.85, r2) * 0.85;
 
-  float grain = hash(uv * vec2(1483.0, 967.0) + fract(uTime) * 41.7) - 0.5;
+  float grain = hash(uv * vec2(1483.0, 967.0) + uTime * 41.7) - 0.5;
   col += grain * uGrain * 0.06;
 
   gl_FragColor = vec4(linearToSRGB(col), 1.0);

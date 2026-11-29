@@ -18,6 +18,11 @@ describe('averageByteRange', () => {
     expect(averageByteRange(new Uint8Array(4), 2, 2)).toBe(0)
   })
 
+  it('lê uma faixa menor que 1 bin sem zerar a barra', () => {
+    const data = new Uint8Array(512).fill(200)
+    expect(averageByteRange(data, 2.1, 2.6)).toBeCloseTo(200 / 255, 5)
+  })
+
   it('clamp de índices fora do array', () => {
     const data = new Uint8Array([255, 255])
     expect(averageByteRange(data, 0, 100)).toBe(1)

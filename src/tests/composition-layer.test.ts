@@ -189,6 +189,49 @@ describe('composition layer incremental updates', () => {
     expect(item.player?.title?.mesh.renderOrder).toBeLessThan(item.player?.fill.renderOrder ?? 0)
   })
 
+  it('mostra só um estado do transporte e separa trilha de preenchimento', () => {
+    const layer = new CompositionLayer([], { coverTexture: null, hasCover: false }, 100, 100)
+    const player = makeElement({ type: 'player', id: 'player-state', width: 70, height: 16 })
+    layer.setElements([player], { coverTexture: null, hasCover: false }, 100, 100)
+    const item = layer['items'][0]
+    const args: TemplateUpdateArgs = {
+      frame: {
+        time: 10,
+        duration: 30,
+        playing: true,
+        bass: 0,
+        mid: 0,
+        treble: 0,
+        energy: 0,
+        transient: 0,
+        bpm: 0,
+        beatPhase: 0,
+        beatPulse: 0,
+        frequency: null,
+        waveform: null,
+        bars: new Float32Array(64),
+      },
+      visual: DEFAULT_PROJECT.visual,
+      type: DEFAULT_PROJECT.type,
+      palette: DEFAULT_PROJECT.palette,
+      clip: { start: 0, end: 30, progress: 0.4 },
+      time: 10,
+      dt: 0.016,
+    }
+
+    layer.update(args)
+    expect(item.player?.button?.triangle.visible).toBe(false)
+    expect(item.player?.button?.pauseA.visible).toBe(true)
+    expect(item.player?.track.material.opacity).toBeCloseTo(0.24, 5)
+    expect(item.player?.fill.material.opacity).toBeCloseTo(1, 5)
+    expect(item.player?.fill.scale.x).toBeCloseTo((item.player?.progressWidth ?? 0) * 0.4, 5)
+
+    args.frame.playing = false
+    layer.update(args)
+    expect(item.player?.button?.triangle.visible).toBe(true)
+    expect(item.player?.button?.pauseA.visible).toBe(false)
+  })
+
   it('reconstrói a camada ao mudar a view e atualiza os tamanhos assados', () => {
     const layer = new CompositionLayer([], { coverTexture: null, hasCover: false }, 100, 100)
     const el = makeElement({ type: 'text', id: 'resize-me', width: 50, height: 10 })

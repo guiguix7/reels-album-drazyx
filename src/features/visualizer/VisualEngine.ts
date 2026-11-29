@@ -143,7 +143,9 @@ export class VisualEngine {
   }
 
   setClip(start: number, end: number): void {
-    this.clip = { start, end, progress: 0 }
+    // Um trecho sem faixa válida não pode virar "100%": o preview ficaria
+    // com a barra cheia e o tempo 0:00/0:00 antes de carregar o áudio.
+    this.clip = { start: Math.max(0, start), end: Math.max(start + 0.5, end), progress: 0 }
   }
 
   /** Ativa/desativa o storyboard; ao desligar, volta ao template avulso escolhido na galeria. */
@@ -447,8 +449,13 @@ export class VisualEngine {
     if (audioLoaded && frame.playing) this.time = frame.time
     else this.time += dt * (audioLoaded ? 0.25 : 1)
 
-    const clipSpan = Math.max(0.001, this.clip.end - this.clip.start)
-    this.clip.progress = Math.max(0, Math.min(1, (frame.time - this.clip.start) / clipSpan))
+    const clipSpan = this.clip.end - this.clip.start
+    const hasRange = clipSpan > 0.01 && frame.duration > 0
+    // Sem áudio (ou com faixa inválida) o progresso fica em zero; antes ele
+    // atingia 1 com o relógio visual e enchia a barra sozinho.
+    this.clip.progress = hasRange
+      ? Math.max(0, Math.min(1, (frame.time - this.clip.start) / clipSpan))
+      : 0
 
     const motionSeed = hashSeed([this.templateId ?? 'none', Math.round(this.clip.start * 10)])
     let visual = applyMotionProfile(this.visual, this.visual.motionProfile, {
@@ -510,15 +517,17 @@ export class VisualEngine {
     if (this.pausedMode && enoughIdleFrames) return
 
     // Acabamento global (grain/vignette/CA/glitch) — controlado por config + transientes.
-    const glitchBase = visual.glitch === 'off' ? 0 : visual.glitch === 'low' ? 0.55 : 1
-    const chroma = 0.0005 + frame.transient * (visual.glitch === 'off' ? 0.0006 : visual.glitch === 'low' ? 0.0024 : 0.0048)
+    // Glitch e aberração só entram em transientes fortes. Antes qualquer
+    // batida deslocava faixas inteiras da imagem, o que parecia falha/piscada.
+    const glitchBase = visual.glitch === 'off' ? 0 : visual.glitch === 'low' ? 0.16 : 0.4
+    const chroma = 0.00025 + frame.transient * (visual.glitch === 'off' ? 0.0003 : visual.glitch === 'low' ? 0.0007 : 0.0014)
     this.finish.render(this.scene, this.camera, {
       time: this.time,
-      grain: visual.grain * 0.85,
+      grain: visual.grain * 0.6,
       vignette: 0.32,
       chroma,
-      scan: visual.glitch === 'medium' ? 0.3 : 0.15,
-      glitch: glitchBase * Math.max(0, frame.transient - 0.5) * 1.6,
+      scan: visual.glitch === 'medium' ? 0.16 : 0.08,
+      glitch: glitchBase * Math.max(0, frame.transient - 0.78) * 0.7,
     })
   }
 
