@@ -1,5 +1,16 @@
 # TASKS — Linha de performance
 
+## Terceira rodada — espectro/flicker/atmosfera (concluída em 2026-11-29)
+- [x] Analisar o vídeo de teste quadro a quadro com ffmpeg
+- [x] Trocar o FFTBars do T5 pelo FlatSpectrum estável
+- [x] Corrigir barras zeradas em faixas logarítmicas sub-bin
+- [x] Mostrar apenas play ou pause, nunca os dois
+- [x] Separar trilha/preenchimento/thumb do progresso e corrigir largura
+- [x] Impedir progresso cheio sem áudio/faixa válida
+- [x] Suavizar glitch, chroma e scanlines do acabamento
+- [x] Adicionar poeira e arcos orbitais reativos ao T5
+- [x] Validar exportação real 1920×1080 com áudio estéreo
+
 ## Segunda rodada de QA e personalização (concluída em 2026-11-29)
 - [x] Reproduzir T5 e player com áudio/capa reais de `src/tests`
 - [x] Corrigir barras sobre metadados e ícone de transporte do T5

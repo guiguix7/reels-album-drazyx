@@ -104,7 +104,26 @@ Não se trata de remover funcionalidades criativas, mas de reduzir o custo de ex
 - A textura é limitada a 2048 px de largura para não gastar memória em formas
   muito largas.
 
-## 18. Validação de exportação
+## 18. Espectro do player = espectro dos Elementos (2026-11-29)
+- O painel do T5 usa `FlatSpectrum`, o mesmo renderizador do Elemento Espectro.
+- Motivo: o `FFTBars` dos templates alterava opacidade e escala global a cada
+  frame; no painel pequeno isso lia como piscada e barras irregulares.
+- O espectro agora tem opacidade estável, baseline fixa e interpolação entre
+  bandas. Áudio sem sinal zera as barras, sem seno artificial.
+
+## 19. Atmosfera reativa no T5
+- Poeira em profundidade e dois arcos orbitais atrás da capa usam os sliders já
+  existentes (Partículas, Glow, Intensidade, Bass, Paleta).
+- A poeira não é aleatória por frame: semente fixa + drift por delta time,
+  então preview e exportação mostram o mesmo campo.
+- O player mantém acento violeta misturado à paleta para a barra de progresso
+  não desaparecer em capas dessaturadas.
+
+## 20. Acabamento estável
+- Glitch só em transientes fortes e com deslocamento reduzido; chroma menor;
+  scanlines fixas. O objetivo é textura, não sensação de falha/piscada.
+
+## 21. Validação de exportação
 - Dimensões e áudio foram conferidos fora do estado interno do app: `<video>`
   para `videoWidth`/`videoHeight` e `decodeAudioData` para canais/duração.
 - `ffprobe` não está disponível no ambiente; essa limitação está registrada no

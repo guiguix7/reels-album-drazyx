@@ -26,12 +26,23 @@ Relatório detalhado: `docs/qa/QA_REPORT.md`.
 - Template **BASE LIVRE** para composição 100% pelos Elementos.
 - Exportação revalidada: WebM 1920×1080, 5,22 s, áudio estéreo.
 
+### Terceira rodada (2026-11-29)
+
+- Espectro do painel do T5 trocado de `FFTBars` instável para o `FlatSpectrum` dos Elementos.
+- Corrigidas barras zeradas intercaladas: faixas logarítmicas sub-bin agora leem pelo menos 1 bin e interpolam bandas.
+- Player/Progresso: um único glifo de transporte, trilha e preenchimento separados, thumb e tempo corretos.
+- Progresso sem áudio/faixa inválida permanece em zero; `Stage` reage à duração do áudio.
+- Glitch/aberração/scanlines do FinishPass suavizados para eliminar faixas fantasma e piscadas.
+- T5 ganhou poeira reativa (700 partículas) e arcos orbitais atrás da capa, guiados por Aparência.
+- Seek reverso não encerra mais a gravação antes do áudio voltar ao início.
+- Exportação real validada com clique real: 1920×1080, 5,03 s, estéreo, sem avisos.
+
 Números desta execução:
 
 - `npm run typecheck`: 0 erros
 - `npm run lint`: 0 warnings
-- `npm run test`: **197/197 em 36 arquivos**
-- `npm run build`: 879,78 kB / 242,82 kB gzip (6,41 s)
+- `npm run test`: **199/199 em 36 arquivos**
+- `npm run build`: 883,29 kB / 243,91 kB gzip (5,57 s)
 
 ## Índice de fases
 

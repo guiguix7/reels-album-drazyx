@@ -187,6 +187,43 @@ Após a primeira entrega, o usuário reportou que ainda havia elementos com prob
 - T5 antes/depois: `t5-16x9-before.png`, `t5-16x9-after.png`, `final-t5-16x9.png`.
 - Exportação revalidada após as mudanças: WebM 1920×1080, 5,22 s, 3,82 MB, áudio estéreo 48 kHz, sem avisos.
 
-## 13. Conclusão
+## 13. Terceira rodada — espectro do player, flicker e atmosfera
+
+O vídeo de teste `tests_videos/DRAZYX VISUALIZER STUDIO - Brave 2026-11-28 23-10-44.mp4` (1920×1020, 60 fps, 63 s) foi inspecionado em frames extraídos com `ffmpeg`. Ele mostrou o contraste relatado: o **espectro inferior** (Elemento `FlatSpectrum`) estava estável, enquanto o **espectro do painel do T5** (`FFTBars`) tinha barras de larguras/alturas irregulares e opacidade pulsando a cada frame. Também confirmou o transporte com os dois glifos visíveis e o progresso cheio em estados sem faixa válida.
+
+| # | Causa raiz | Correção |
+|---|---|---|
+| 22 | `FFTBars` do T5 alterava `opacity` com `energy` a cada frame e escalava a altura de todas as barras com `bass`; o painel parecia piscar | T5 passou a usar o mesmo `FlatSpectrum` dos Elementos, com opacidade estável, 32 barras e baseline fixa |
+| 23 | Faixas logarítmicas graves menores que 1 bin caíam em intervalo vazio (`ceil` nos dois lados) e retornavam zero; barras intercaladas ficavam zeradas | `averageByteRange` usa `floor` + mínimo de 1 bin; amostragem do espectro interpola bandas vizinhas |
+| 24 | Play e pause eram desenhados juntos no T5 | Apenas um estado é visível: triângulo pausado, duas barras tocando (também no Player dos Elementos) |
+| 25 | O preenchimento do progresso era sobrescrito pelo loop genérico de materiais e ficava com a largura total; a trilha recebia 100% de opacidade | Cada peça mantém seu multiplicador (trilha 24–55%, painel 92%, fill 100%) e o fill usa a largura real do trecho |
+| 26 | Sem áudio/faixa válida, o relógio visual levava `clip.progress` a 1 e a barra enchia com tempo 0:00/0:00 | `VisualEngine` só calcula progresso com áudio e faixa válidas; `setClip` garante pelo menos 0,5 s; T5 valida o range |
+| 27 | O fim do trecho não era recalculado quando o áudio terminava de carregar | `Stage` assina `audioMeta.duration` e reaplica `setClip` |
+| 28 | Glitch do FinishPass deslocava faixas de até 3,5% da largura em qualquer transiente, criando imagens fantasma/piscadas; scanlines e grain mudavam com o tempo | Glitch só acima de transiente 0,78 e amplitude reduzida; chroma menor; scanlines fixas; grain contínuo |
+| 29 | Seek reverso durante a preparação da gravação podia encerrar o clipe antes do áudio voltar ao início | `checkClipEnd` ignora enquanto `audio.seeking` |
+| 30 | O card do T5 não tinha vida própria além das barras | Adicionados poeira em profundidade (700 partículas, guiadas por `particleCount`, energia e graves) e dois arcos orbitais atrás da capa, com rotação e reação a graves/médios |
+
+### Como personalizar a atmosfera nova
+
+- **Aparência → Partículas**: controla a densidade/opacidade da poeira do T5.
+- **Aparência → Glow / Intensidade / Bass**: alteram halo, órbitas e resposta do card.
+- **Aparência → Paleta**: as barras, órbitas e progresso acompanham a paleta (com acento violeta no player para não sumir em capas dessaturadas).
+- **Elementos**: o Player e o Progresso continuam totalmente editáveis (cor, trilha, tamanho, thumb e transporte).
+
+### Verificação
+
+- `npm run typecheck`: 0 erros; `npm run lint`: 0 warnings; `npm run test`: **199/199 em 36 arquivos**; `npm run build`: verde.
+- Exportação real pelo botão **Gravar music video** (clique real, sem atalho): WebM **1920×1080**, 5,03 s, 3,46 MB, áudio estéreo 48 kHz, sem avisos.
+- Capturas: `t5-final-16x9.png`, `t5-redesign-9x16-clean.png`, `t5-redesign-1x1-clean.png`, `spectrum-player-fixed-16x9.png`, `player-progress-redesign-v2-16x9.png`.
+- O áudio/capa reais de `src/tests` foram usados em todas as capturas do T5.
+
+### Limitações
+
+- O vídeo de referência é uma gravação de tela, não o arquivo exportado; a comparação foi visual, frame a frame, sem medição automática de flicker por diferença de pixels.
+- Os links do YouTube foram usados como direção visual, não como assets; nenhum conteúdo externo foi baixado ou incorporado.
+- O layout T5 continua sendo um template com conteúdo próprio; para composição 100% em Elementos, use **BASE LIVRE**.
+- A gravação foi validada com clique real; cliques sintéticos via automação não contam como gesto de usuário para o autoplay do áudio.
+
+## 14. Conclusão
 
 A personalização e as três composições independentes funcionam no fluxo real, e a exportação entrega arquivos com as dimensões e o áudio esperados. As pendências são de ambiente (hardware físico, ffprobe, aba visível) e de escopo (export longo, diff visual automatizado), não de funcionalidade quebrada conhecida.
