@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { LAYOUT_LIST, STYLE_LIST, TEMPLATE_LIST, TEMPLATE_REGISTRY } from '../features/visualizer/templates/registry'
+import { BASE_LIST, LAYOUT_LIST, STYLE_LIST, TEMPLATE_LIST, TEMPLATE_REGISTRY } from '../features/visualizer/templates/registry'
 
 describe('registro de layouts', () => {
   it('expõe exatamente oito layouts numerados', () => {
@@ -30,5 +30,13 @@ describe('registro de layouts', () => {
     const ids = TEMPLATE_LIST.map((entry) => entry.id)
     expect(new Set(ids).size).toBe(ids.length)
     expect(ids).toHaveLength(12)
+  })
+
+  it('oferece uma base livre, sem conteúdo assado, registrada no engine', () => {
+    expect(BASE_LIST.map((entry) => entry.id)).toEqual(['blank'])
+    const blank = TEMPLATE_REGISTRY.blank
+    expect(blank).toBeDefined()
+    expect(blank.name).toBe('BASE LIVRE')
+    expect(typeof blank.build).toBe('function')
   })
 })

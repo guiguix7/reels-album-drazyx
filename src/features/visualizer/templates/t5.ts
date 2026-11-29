@@ -196,10 +196,13 @@ export const Template05: VisualTemplate = {
         const progressY = panelY - panelH * 0.35
         const progressH = Math.max(0.028, panelH * 0.016)
 
-        // Ear: barras no vão restante, sem invadir texto nem progresso.
-        const barsTop = albumTop - albumH - 0.22
-        const barsMax = Math.max(0.06, Math.min(panelH * 0.18 + bass * 0.16, barsTop - progressY - 0.16))
-        bars.updateRow(left, barsTop, contentW, frame.bars, { maxHeight: barsMax, minHeight: 0.02 })
+        // Barras no vão entre o metadado e o progresso: baseline acima da
+        // trilha e altura limitada para nunca cobrir artista/álbum.
+        const albumBottom = albumTop - albumH
+        const barsBaseline = progressY + panelH * 0.07
+        const barsAvailable = Math.max(0.08, albumBottom - panelH * 0.04 - barsBaseline)
+        const barsMax = Math.max(0.06, Math.min(panelH * 0.3 + bass * 0.1, barsAvailable))
+        bars.updateRow(left, barsBaseline, contentW, frame.bars, { maxHeight: barsMax, minHeight: 0.02 })
         bars.setOpacity(0.55 + frame.energy * 0.35)
         progressTrack.scale.set(progressW, progressH, 1)
         progressTrack.position.set(left + progressW / 2, progressY, 0)
@@ -210,13 +213,15 @@ export const Template05: VisualTemplate = {
         // Símbolos decorativos abaixo do progresso.
         const glyphY = progressY - panelH * 0.07
         const glyphSize = Math.max(0.09, panelH * 0.045)
-        playGlyph.scale.set(glyphSize, glyphSize, 1)
-        playGlyph.position.set(left + glyphSize * 0.9, glyphY, 0)
-        playGlyph.rotation.z = -Math.PI / 2
+        // Triângulo apontando para a direita + duas barras de pausa, sem
+        // sobreposição e sem o antigo triângulo virado para baixo.
+        playGlyph.scale.set(glyphSize * 0.5, glyphSize * 0.5, 1)
+        playGlyph.position.set(left + glyphSize * 0.75, glyphY, 0)
+        playGlyph.rotation.z = 0
         pauseA.scale.set(glyphSize * 0.16, glyphSize * 0.9, 1)
-        pauseA.position.set(left + glyphSize * 2.2, glyphY, 0)
+        pauseA.position.set(left + glyphSize * 1.85, glyphY, 0)
         pauseB.scale.set(glyphSize * 0.16, glyphSize * 0.9, 1)
-        pauseB.position.set(left + glyphSize * 2.6, glyphY, 0)
+        pauseB.position.set(left + glyphSize * 2.2, glyphY, 0)
 
         timeLabel.set([`${formatClock(clip.start + clip.progress * (clip.end - clip.start))} / ${formatClock(clip.end)}`], contentW * 0.5, {})
         timeLabel.setOpacity(0.75)

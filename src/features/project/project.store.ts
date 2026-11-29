@@ -2,7 +2,7 @@ import { create } from 'zustand'
 import type { AspectRatioId, AudioMeta, CameraPreset, CompositionElement, CompositionElementType, CoverMeta, CoverPalette, GlitchLevel, OutputQuality, PaletteMode, PlatformId, ProductionMode, ProjectConfig, TemplateId, TypeSettings, VisualSettings } from './project.types'
 import { ASPECT_RATIO_IDS } from './project.types'
 import { getMaxClipSeconds } from './clip-limit'
-import { createCompositionElement, normalizeCompositionElements } from '../composition/composition.defaults'
+import { ELEMENT_TYPE_LABELS, createCompositionElement, normalizeCompositionElements } from '../composition/composition.defaults'
 import { applyRecipeToConfig } from '../recipes/apply-recipe'
 import { RECIPES } from '../recipes/recipes'
 import type { RecipeId } from '../recipes/recipes'
@@ -109,6 +109,32 @@ function cloneElements(elements: CompositionElement[]): CompositionElement[] {
     : (JSON.parse(JSON.stringify(elements)) as CompositionElement[])
 }
 
+/**
+ * Primeira vez em uma proporção: preserva identidade/conteúdo/estilo, mas usa
+ * a geometria nativa daquela proporção. Copiar 16:9 para 9:16 deixava textos
+ * largos e players achatados; o usuário ainda pode copiar um layout existente
+ * explicitamente pelo painel de composição.
+ */
+function seedElementsForAspect(elements: CompositionElement[], aspect: AspectRatioId): CompositionElement[] {
+  const ratio = aspect === '9:16' ? 9 / 16 : aspect === '1:1' ? 1 : 16 / 9
+  let textIndex = 0
+  return elements.map((element) => {
+    const base = createCompositionElement(element.type, ratio, { id: element.id })
+    const seeded: CompositionElement = {
+      ...element,
+      x: base.x,
+      y: base.y,
+      width: base.width,
+      height: base.height,
+    }
+    if (element.type === 'text') {
+      seeded.y = Math.min(70, base.y + textIndex * 6.5)
+      textIndex += 1
+    }
+    return seeded
+  })
+}
+
 /** Compatibilidade com projetos antigos e com snapshots de undo. */
 function normalizeConfigCompositions(config: ProjectConfig): ProjectConfig {
   const elements = normalizeCompositionElements(config.elements ?? [])
@@ -200,7 +226,7 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
         ...(state.config.elementsByAspect ?? {}),
         [current]: state.config.elements,
       }
-      const seeded = map[aspect] ?? cloneElements(state.config.elements)
+      const seeded = map[aspect] ?? seedElementsForAspect(state.config.elements, aspect)
       map[aspect] = seeded
       return {
         config: { ...state.config, aspectRatio: aspect, elements: seeded, elementsByAspect: map },
@@ -300,6 +326,14 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
     set((state) => {
       const ratio = state.config.aspectRatio === '9:16' ? 9 / 16 : state.config.aspectRatio === '1:1' ? 1 : 16 / 9
       const element = createCompositionElement(type, ratio, overrides)
+      const sameType = state.config.elements.filter((entry) => entry.type === type).length
+      if (overrides?.name === undefined) {
+        element.name = sameType === 0 ? ELEMENT_TYPE_LABELS[type] : `${ELEMENT_TYPE_LABELS[type]} ${sameType + 1}`
+      }
+      // Vários textos seguidos (artista, faixa, CTA) não podem nascer no mesmo Y.
+      if (type === 'text' && overrides?.y === undefined) {
+        element.y = Math.min(70, element.y + sameType * 6.5)
+      }
       const elements = [...state.config.elements, element]
       return {
         config: withElements(state.config, elements),

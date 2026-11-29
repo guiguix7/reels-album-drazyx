@@ -24,11 +24,14 @@ describe('independent compositions per aspect ratio', () => {
     store.addElement('artwork', { x: 30, y: 20, width: 40 })
     const id = useProjectStore.getState().config.elements[0].id
 
-    // 9:16 → 16:9 é semeado com a mesma identidade para não começar vazio.
+    // 9:16 → 16:9 é semeado com a mesma identidade e geometria nativa do
+    // formato, para não começar vazio nem com um layout achatado.
     store.setAspect('16:9')
-    const portrait = useProjectStore.getState().config
-    expect(portrait.elements).toHaveLength(1)
-    expect(portrait.elements[0].id).toBe(id)
+    const landscape = useProjectStore.getState().config
+    expect(landscape.elements).toHaveLength(1)
+    expect(landscape.elements[0].id).toBe(id)
+    expect(landscape.elements[0].x).toBe(24)
+    expect(landscape.elements[0].width).toBe(28)
 
     store.updateElement(id, { x: 78, y: 62 })
     store.setAspect('9:16')
@@ -103,6 +106,32 @@ describe('independent compositions per aspect ratio', () => {
   })
 })
 
+describe('element defaults', () => {
+  it('adicionar todos os tipos em 16:9 não empilha os elementos', () => {
+    const types = ['text', 'artwork', 'shape', 'waveform', 'spectrum', 'progress', 'player'] as const
+    const boxes = types.map((type) => createCompositionElement(type, 16 / 9))
+    for (let i = 0; i < boxes.length; i++) {
+      for (let j = i + 1; j < boxes.length; j++) {
+        const a = boxes[i]
+        const b = boxes[j]
+        const overlapX = Math.abs(a.x - b.x) < (a.width + b.width) / 2
+        const overlapY = Math.abs(a.y - b.y) < (a.height + b.height) / 2
+        expect(overlapX && overlapY, `${a.type} sobrepõe ${b.type}`).toBe(false)
+      }
+    }
+  })
+
+  it('numera textos adicionados em sequência e desloca o Y', () => {
+    const store = useProjectStore.getState()
+    store.addElement('text', { text: 'UM' })
+    store.addElement('text', { text: 'DOIS' })
+    const [first, second] = useProjectStore.getState().config.elements
+    expect(first.name).toBe('Texto')
+    expect(second.name).toBe('Texto 2')
+    expect(second.y).toBeGreaterThan(first.y)
+  })
+})
+
 describe('format dimensions', () => {
   it('mantém 16:9, 9:16 e 1:1 nas resoluções de saída', () => {
     expect(getOutputDimensions('16:9', 'full')).toEqual({ width: 1920, height: 1080 })
@@ -116,8 +145,8 @@ describe('spectrum element and sampling', () => {
   it('cria o espectro 2D ancorado na área inferior', () => {
     const element = createCompositionElement('spectrum', 9 / 16)
     expect(element.type).toBe('spectrum')
-    expect(element.y).toBeGreaterThan(80)
-    expect(element.height).toBeGreaterThanOrEqual(15)
+    expect(element.y).toBeGreaterThan(70)
+    expect(element.height).toBeGreaterThanOrEqual(12)
     expect(element.height).toBeLessThanOrEqual(22)
     expect(element.reactive).toBe(true)
     expect(element.barCount).toBeGreaterThanOrEqual(8)

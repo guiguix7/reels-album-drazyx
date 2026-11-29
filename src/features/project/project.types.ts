@@ -17,6 +17,7 @@ export type GlitchLevel = 'off' | 'low' | 'medium'
  * permanecem como presets/estilos artísticos selecionáveis.
  */
 export type TemplateId =
+  | 'blank'
   | 'mirage'
   | 'afterimage'
   | 'void'
@@ -142,6 +143,13 @@ export interface CompositionElement {
   thickness: number
   /** Mantém a proporção ao redimensionar pela UI ou pelo overlay. */
   lockAspect: boolean
+  /** Player: partes visíveis e tamanho relativo de capa/botão (0–100%). */
+  playerShowCover: boolean
+  playerShowTime: boolean
+  playerShowButton: boolean
+  playerCoverScale: number
+  playerButtonScale: number
+  playerButtonColor: string
   motion: CompositionMotion
   /** Intensidade do movimento (0–100). */
   motionAmount: number

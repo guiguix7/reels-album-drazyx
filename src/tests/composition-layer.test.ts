@@ -40,6 +40,12 @@ const textDefaults: Omit<CompositionElement, 'type' | 'id'> = {
   frequencyRange: 'full',
   thickness: 0.58,
   lockAspect: false,
+  playerShowCover: true,
+  playerShowTime: true,
+  playerShowButton: true,
+  playerCoverScale: 62,
+  playerButtonScale: 26,
+  playerButtonColor: '#f2edf5',
   motion: 'none',
   motionAmount: 30,
   reactive: false,
@@ -144,28 +150,54 @@ describe('composition layer incremental updates', () => {
     const shape = makeElement({ type: 'shape', id: 'shape-resize', width: 20, height: 20 })
     const player = makeElement({ type: 'player', id: 'player-resize', width: 50, height: 10 })
     layer.setElements([shape, player], { coverTexture: null, hasCover: false }, 100, 100)
-    const shapeItem = layer['items'].find((item) => item.element.type === 'shape')
-    const playerItem = layer['items'].find((item) => item.element.type === 'player')
 
     layer.resize(200, 100)
 
+    const shapeItem = layer['items'].find((item) => item.element.type === 'shape')
+    const playerItem = layer['items'].find((item) => item.element.type === 'player')
     expect(shapeItem?.shape?.mesh.scale.x).toBeCloseTo(40, 5)
     expect(shapeItem?.shape?.mesh.scale.y).toBeCloseTo(20, 5)
     expect(playerItem?.player?.panel.scale.x).toBeCloseTo(100, 5)
     // O preenchimento de progresso é uma barra fina, nunca a altura do painel.
-    expect(playerItem?.player?.fill.scale.y).toBeCloseTo(0.35, 5)
-    expect(playerItem?.player?.title?.mesh.scale.x).toBeCloseTo(89.44, 3)
+    expect(playerItem?.player?.fill.scale.y).toBeCloseTo(0.4, 5)
+    expect(playerItem?.player?.title?.mesh.scale.x).toBeCloseTo(91.1, 3)
   })
 
-  it('redimensiona itens in place quando view size muda', () => {
+  it('respeita capa, tempo e botão opcionais do player', () => {
+    const layer = new CompositionLayer([], { coverTexture: null, hasCover: false }, 100, 100)
+    const player = makeElement({
+      type: 'player',
+      id: 'player-parts',
+      playerShowCover: false,
+      playerShowTime: false,
+      playerShowButton: false,
+    })
+    layer.setElements([player], { coverTexture: null, hasCover: false }, 100, 100)
+    const item = layer['items'][0]
+    expect(item.player?.cover?.group.visible).toBe(false)
+    expect(item.player?.timeLabel.mesh.visible).toBe(false)
+    expect(item.player?.button?.triangle.visible).toBe(false)
+    expect(item.player?.button?.pauseA.visible).toBe(false)
+  })
+
+  it('desenha o título do player depois do painel de fundo', () => {
+    const layer = new CompositionLayer([], { coverTexture: null, hasCover: false }, 100, 100)
+    const player = makeElement({ type: 'player', id: 'player-order' })
+    layer.setElements([player], { coverTexture: null, hasCover: false }, 100, 100)
+    const item = layer['items'][0]
+    expect(item.player?.panel.renderOrder).toBeLessThan(item.player?.title?.mesh.renderOrder ?? 0)
+    expect(item.player?.title?.mesh.renderOrder).toBeLessThan(item.player?.fill.renderOrder ?? 0)
+  })
+
+  it('reconstrói a camada ao mudar a view e atualiza os tamanhos assados', () => {
     const layer = new CompositionLayer([], { coverTexture: null, hasCover: false }, 100, 100)
     const el = makeElement({ type: 'text', id: 'resize-me', width: 50, height: 10 })
     layer.setElements([el], { coverTexture: null, hasCover: false }, 100, 100)
-    const firstText = layer['items'][0].text
 
     layer.resize(200, 200)
 
-    expect(layer['items'][0].text).toBe(firstText)
+    expect(layer['items'][0].text).toBeDefined()
+    expect(layer['items'][0].text?.mesh.scale.x).toBeCloseTo(100, 5)
     expect(layer['items'][0].baseX).toBe((50 / 100 - 0.5) * 200)
     expect(layer['items'][0].baseY).toBe((0.5 - 50 / 100) * 200)
   })

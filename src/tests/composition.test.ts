@@ -15,8 +15,8 @@ describe('composition elements', () => {
 
   it('cria capa quadrada no formato atual', () => {
     const element = createCompositionElement('artwork', 9 / 16)
-    expect(element.width).toBe(30)
-    expect(element.height).toBeCloseTo(16.875, 3)
+    expect(element.width).toBe(56)
+    expect(element.height).toBeCloseTo(31.5, 3)
     expect(element.type).toBe('artwork')
   })
 

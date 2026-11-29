@@ -30,6 +30,7 @@ interface RenderedElement {
     lastSecond: number
     cover?: CoverCard
     title?: TextLayer
+    button?: { triangle: THREE.Mesh; pauseA: THREE.Mesh; pauseB: THREE.Mesh }
     timeLabelLines?: string[]
     titleLines?: string[]
   }
@@ -75,7 +76,13 @@ function needsRecreate(prev: CompositionElement, next: CompositionElement): bool
     prev.tracking !== next.tracking ||
     prev.align !== next.align ||
     prev.fontSize !== next.fontSize ||
-    prev.lineHeight !== next.lineHeight
+    prev.lineHeight !== next.lineHeight ||
+    prev.playerShowCover !== next.playerShowCover ||
+    prev.playerShowTime !== next.playerShowTime ||
+    prev.playerShowButton !== next.playerShowButton ||
+    prev.playerCoverScale !== next.playerCoverScale ||
+    prev.playerButtonScale !== next.playerButtonScale ||
+    prev.playerButtonColor !== next.playerButtonColor
   )
 }
 
@@ -150,30 +157,10 @@ function updateExistingItem(item: RenderedElement, element: CompositionElement, 
     )
   }
   if (item.player) {
-    const width = (element.width / 100) * viewWidth
-    const height = (element.height / 100) * viewHeight
     const player = item.player
-    const coverSize = height * 0.66
-    player.panel.scale.set(Math.max(0.001, width), Math.max(0.001, height), 1)
-    player.cover?.setSize(coverSize, coverSize)
     player.cover?.setTexture(assets.coverTexture)
     player.cover?.setOpacity(element.opacity)
-    player.cover?.group.position.set(-width / 2 + coverSize * 0.72, 0, 0.02)
-    const textLeft = -width / 2 + coverSize * 1.45
-    const textWidth = Math.max(0.1, width - coverSize * 1.6)
-    player.title?.set(player.titleLines ?? [], textWidth, {})
     player.title?.setOpacity(element.opacity)
-    player.title?.mesh.position.set(textLeft, height * 0.28, 0.03)
-    const barY = -height * 0.28
-    const barH = Math.max(0.03, height * 0.035)
-    player.track.scale.set(Math.max(0.1, textWidth), barH, 1)
-    player.fill.scale.set(Math.max(0.1, textWidth), barH, 1)
-    player.track.position.set(textLeft + Math.max(0.1, textWidth) / 2, barY, 0.03)
-    player.fill.position.set(textLeft + Math.max(0.1, textWidth) / 2, barY, 0.04)
-    player.progressLeft = textLeft
-    player.progressWidth = Math.max(0.1, textWidth)
-    player.timeLabel.set(player.timeLabelLines ?? ['0:00 / 0:00'], Math.max(0.1, textWidth) * 0.7, {})
-    player.timeLabel.mesh.position.set(textLeft + Math.max(0.1, textWidth) * 0.3, barY - height * 0.14, 0.03)
     player.timeLabel.setOpacity(element.opacity * 0.8)
   }
   for (const material of item.materials) {
@@ -264,29 +251,38 @@ function createItem(
   }
 
   if (element.type === 'player') {
+    const margin = Math.max(0.05, height * 0.09)
     const panelMaterial = new THREE.MeshBasicMaterial({ color: element.color2, transparent: true, opacity: element.opacity * 0.92, depthWrite: false })
     const panel = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), panelMaterial)
-    panel.scale.set(width, height, 1)
-    panel.renderOrder = 220 + index * 10
+    panel.scale.set(Math.max(0.001, width), Math.max(0.001, height), 1)
+    // O painel é o fundo do player: desenha antes de capa, título, trilha e
+    // botão. Com renderOrder maior ele cobria o título (depthWrite:false).
+    panel.renderOrder = 200 + index * 10
     group.add(panel)
     materials.push(panelMaterial)
 
-    const coverSize = height * 0.66
+    const coverSize = element.playerShowCover
+      ? clamp((height * element.playerCoverScale) / 100, height * 0.2, height * 0.94)
+      : 0
     const cover = new CoverCard()
-    cover.setSize(coverSize, coverSize)
+    cover.setSize(Math.max(0.001, coverSize), Math.max(0.001, coverSize))
     cover.setTexture(assets.coverTexture)
-    cover.setGlowIntensity(0.25)
+    cover.setGlowIntensity(0.2)
     cover.setOpacity(element.opacity)
-    cover.group.position.set(-width / 2 + coverSize * 0.72, 0, 0.02)
+    cover.group.visible = element.playerShowCover
+    cover.group.position.set(-width / 2 + margin + coverSize / 2, 0, 0.02)
     cover.group.renderOrder = 210 + index * 10
     group.add(cover.group)
 
-    const textLeft = -width / 2 + coverSize * 1.45
-    const textWidth = Math.max(0.1, width - coverSize * 1.6)
-    // Título do player: cabe em uma linha. A altura sozinha não basta — um
-    // título longo quebrava em 3+ linhas e vazava do card.
+    const textLeft = -width / 2 + margin + (element.playerShowCover ? coverSize + margin : 0)
+    const textRight = width / 2 - margin
+    const textWidth = Math.max(0.1, textRight - textLeft)
     const chars = Math.max(8, element.text.length)
-    const titleFontWorld = Math.max(0.04, Math.min(height * 0.2, (textWidth * 1.1) / (chars * 0.6)))
+    const requestedFont = Math.max(0.02, (element.fontSize / 100) * viewHeight)
+    const titleFontWorld = Math.max(
+      0.035,
+      Math.min(height * 0.24, requestedFont, (textWidth * 1.06) / (chars * 0.6)),
+    )
     const title = new TextLayer({
       font: 'title',
       weight: 700,
@@ -301,29 +297,61 @@ function createItem(
     }, { allowWide: true })
     title.set([element.text], textWidth, {})
     title.setOpacity(element.opacity)
-    title.mesh.position.set(textLeft, height * 0.28, 0.03)
+    title.mesh.position.set(textLeft, height / 2 - margin - titleFontWorld * 0.25, 0.03)
     title.mesh.renderOrder = 210 + index * 10
     group.add(title.mesh)
 
-    const barY = -height * 0.28
-    const barW = Math.max(0.1, textWidth)
-    const trackMaterial = new THREE.MeshBasicMaterial({ color: element.color2, transparent: true, opacity: element.opacity * 0.85, depthWrite: false })
+    const barH = Math.max(0.022, height * 0.04)
+    const barY = -height / 2 + margin + barH / 2
+    const buttonSize = element.playerShowButton
+      ? clamp((height * element.playerButtonScale) / 100, height * 0.12, height * 0.45)
+      : 0
+    const buttonMaterial = new THREE.MeshBasicMaterial({
+      color: element.playerButtonColor,
+      transparent: true,
+      opacity: element.opacity,
+      depthWrite: false,
+      toneMapped: false,
+    })
+    const buttonCX = textLeft + buttonSize / 2
+    const triangle = new THREE.Mesh(new THREE.CircleGeometry(1, 3), buttonMaterial)
+    triangle.scale.set(buttonSize * 0.32, buttonSize * 0.38, 1)
+    triangle.position.set(buttonCX - buttonSize * 0.02, barY, 0.04)
+    triangle.renderOrder = 213 + index * 10
+    const pauseA = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), buttonMaterial)
+    pauseA.scale.set(buttonSize * 0.1, buttonSize * 0.34, 1)
+    pauseA.position.set(buttonCX + buttonSize * 0.16, barY, 0.04)
+    pauseA.renderOrder = 213 + index * 10
+    const pauseB = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), buttonMaterial)
+    pauseB.scale.set(buttonSize * 0.1, buttonSize * 0.34, 1)
+    pauseB.position.set(buttonCX + buttonSize * 0.32, barY, 0.04)
+    pauseB.renderOrder = 213 + index * 10
+    triangle.visible = pauseA.visible = pauseB.visible = element.playerShowButton
+    group.add(triangle, pauseA, pauseB)
+    materials.push(buttonMaterial)
+
+    const progressLeft = textLeft + (element.playerShowButton ? buttonSize + margin * 0.6 : 0)
+    const progressWidth = Math.max(0.1, textRight - progressLeft)
+    // A trilha não pode ter a mesma cor do painel, senão o trecho restante
+    // desaparece e o preenchimento parece flutuar sozinho.
+    const trackMaterial = new THREE.MeshBasicMaterial({ color: element.color, transparent: true, opacity: element.opacity * 0.24, depthWrite: false })
     const track = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), trackMaterial)
-    track.scale.set(barW, Math.max(0.03, height * 0.035), 1)
-    track.position.set(textLeft + barW / 2, barY, 0.03)
-    track.renderOrder = 220 + index * 10
+    track.scale.set(progressWidth, barH, 1)
+    track.position.set(progressLeft + progressWidth / 2, barY, 0.03)
+    track.renderOrder = 211 + index * 10
     const fillMaterial = new THREE.MeshBasicMaterial({ color: element.color, transparent: true, opacity: element.opacity, depthWrite: false })
     const fill = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), fillMaterial)
-    fill.scale.set(barW, Math.max(0.03, height * 0.035), 1)
-    fill.position.set(textLeft + barW / 2, barY, 0.04)
-    fill.renderOrder = 221 + index * 10
+    fill.scale.set(progressWidth, barH, 1)
+    fill.position.set(progressLeft + progressWidth / 2, barY, 0.04)
+    fill.renderOrder = 212 + index * 10
     group.add(track, fill)
     materials.push(trackMaterial, fillMaterial)
 
+    const timeFont = Math.max(0.016, height * 0.06)
     const timeLabel = new TextLayer({
       font: 'ui',
       weight: 500,
-      sizeFrac: clamp((Math.max(0.03, height * 0.075)) / (barW * 0.7), 0.005, 2),
+      sizeFrac: clamp(timeFont / (progressWidth * 0.55), 0.005, 2),
       color: '#a99eae',
       tracking: 1,
       align: 'right',
@@ -331,15 +359,27 @@ function createItem(
       lineHeight: 1.2,
     }, { allowWide: true })
     const timeLabelLines = ['0:00 / 0:00']
-    timeLabel.set(timeLabelLines, barW * 0.7, {})
+    timeLabel.set(timeLabelLines, progressWidth * 0.55, {})
     timeLabel.setOpacity(element.opacity * 0.8)
-    timeLabel.mesh.position.set(textLeft + barW * 0.3, barY - height * 0.14, 0.03)
-    timeLabel.mesh.renderOrder = 210 + index * 10
+    timeLabel.mesh.position.set(textRight, barY + barH * 2.6, 0.03)
+    timeLabel.mesh.visible = element.playerShowTime
+    timeLabel.mesh.renderOrder = 214 + index * 10
     group.add(timeLabel.mesh)
 
-    rendered.cover = cover
-    rendered.text = title
-    rendered.player = { panel, fill, progressLeft: textLeft, progressWidth: barW, timeLabel, lastSecond: -1, cover, title, track, timeLabelLines, titleLines: [element.text] }
+    rendered.player = {
+      panel,
+      fill,
+      progressLeft,
+      progressWidth,
+      timeLabel,
+      lastSecond: -1,
+      cover,
+      title,
+      track,
+      button: { triangle, pauseA, pauseB },
+      timeLabelLines,
+      titleLines: [element.text],
+    }
     return rendered
   }
 
@@ -371,6 +411,7 @@ function createItem(
       borderWidth: element.borderWidth,
       borderColor: element.borderColor,
       shadow: element.shadow,
+      aspect: width / Math.max(0.001, height),
     })
     shape.mesh.scale.set(width, height, 1)
     shape.setOpacity(element.opacity)
@@ -457,9 +498,9 @@ export class CompositionLayer {
 
   resize(viewWidth: number, viewHeight: number): void {
     if (Math.abs(viewWidth - this.viewWidth) < 0.001 && Math.abs(viewHeight - this.viewHeight) < 0.001) return
-    this.viewWidth = viewWidth
-    this.viewHeight = viewHeight
-    this.setElements(this.elements, this.assets, viewWidth, viewHeight)
+    // Formas e players assam tamanhos/fontes na criação; uma troca de formato
+    // precisa reconstruir a camada, não só reposicionar os grupos.
+    this.rebuild(this.elements, this.assets, viewWidth, viewHeight)
   }
 
   update(args: TemplateUpdateArgs): void {
@@ -487,7 +528,16 @@ export class CompositionLayer {
       if (item.wave) {
         const width = (element.width / 100) * this.viewWidth
         const height = (element.height / 100) * this.viewHeight
-        item.wave.update(args.frame.waveform, -width / 2, 0, width, height / 2, opacity * (0.65 + args.frame.energy * 0.35))
+        item.wave.update(
+          args.frame.waveform,
+          -width / 2,
+          0,
+          width,
+          height / 2,
+          opacity * (0.65 + args.frame.energy * 0.35),
+          element.sensitivity,
+          element.smoothing,
+        )
       }
       if (item.spectrum) {
         item.spectrum.update(args.frame.bars, {
@@ -521,7 +571,7 @@ export class CompositionLayer {
         if (second !== player.lastSecond) {
           player.lastSecond = second
           const current = args.clip.start + progress * Math.max(0.001, args.clip.end - args.clip.start)
-          player.timeLabel.set([`${formatClock(current)} / ${formatClock(args.clip.end)}`], player.progressWidth * 0.7, {})
+          player.timeLabel.set([`${formatClock(current)} / ${formatClock(args.clip.end)}`], player.progressWidth * 0.55, {})
           player.timeLabel.setOpacity(opacity * 0.8)
         }
       }
@@ -536,10 +586,12 @@ export class CompositionLayer {
     for (const item of this.items) {
       item.text?.dispose()
       item.cover?.dispose()
+      item.player?.cover?.dispose()
+      item.player?.title?.dispose()
+      item.player?.timeLabel.dispose()
       item.wave?.dispose()
       item.spectrum?.dispose()
       item.shape?.dispose()
-      item.player?.timeLabel.dispose()
       item.group.traverse((object) => {
         if (object instanceof THREE.Mesh) {
           object.geometry.dispose()

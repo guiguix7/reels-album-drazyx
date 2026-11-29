@@ -395,6 +395,8 @@ export function CompositionPanel(): JSX.Element {
               <p className={styles.groupLabel}>Waveform</p>
               <ColorField label="Cor" value={selected.color} onChange={(color) => patch({ color })} />
               <Slider label="Amostras" min={8} max={192} step={1} value={selected.samples} onChange={(samples) => patch({ samples })} />
+              <Slider label="Amplitude" min={0} max={3} step={0.05} value={selected.sensitivity} onChange={(sensitivity) => patch({ sensitivity })} format={(v) => `${v.toFixed(2)}×`} />
+              <Slider label="Suavização" min={0} max={0.98} step={0.01} value={selected.smoothing} onChange={(smoothing) => patch({ smoothing })} format={(v) => `${Math.round(v * 100)}%`} />
             </>
           ) : null}
 
@@ -412,6 +414,13 @@ export function CompositionPanel(): JSX.Element {
               <TextInput label="Faixa no player" value={selected.text} maxLength={90} onChange={(text) => patch({ text })} />
               <ColorField label="Cor do progresso" value={selected.color} onChange={(color) => patch({ color })} />
               <ColorField label="Cor do painel" value={selected.color2} onChange={(color2) => patch({ color2 })} />
+              <ColorField label="Cor do botão" value={selected.playerButtonColor} onChange={(playerButtonColor) => patch({ playerButtonColor })} />
+              <Slider label="Tamanho do título" min={1} max={12} step={0.5} value={selected.fontSize} onChange={(fontSize) => patch({ fontSize })} format={(v) => `${v.toFixed(1)}%`} />
+              <Slider label="Tamanho da capa" min={20} max={94} step={1} value={selected.playerCoverScale} onChange={(playerCoverScale) => patch({ playerCoverScale })} format={(v) => `${Math.round(v)}%`} />
+              <Slider label="Tamanho do botão" min={12} max={45} step={1} value={selected.playerButtonScale} onChange={(playerButtonScale) => patch({ playerButtonScale })} format={(v) => `${Math.round(v)}%`} />
+              <Toggle label="Mostrar capa" checked={selected.playerShowCover} onChange={(playerShowCover) => patch({ playerShowCover })} />
+              <Toggle label="Mostrar botão play/pause" checked={selected.playerShowButton} onChange={(playerShowButton) => patch({ playerShowButton })} />
+              <Toggle label="Mostrar tempo" checked={selected.playerShowTime} onChange={(playerShowTime) => patch({ playerShowTime })} />
             </>
           ) : null}
 
