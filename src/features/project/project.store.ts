@@ -1,7 +1,8 @@
 import { create } from 'zustand'
 import type { AspectRatioId, AudioMeta, CameraPreset, CompositionElement, CompositionElementType, CoverMeta, CoverPalette, GlitchLevel, OutputQuality, PaletteMode, PlatformId, ProductionMode, ProjectConfig, TemplateId, TypeSettings, VisualSettings } from './project.types'
+import { ASPECT_RATIO_IDS } from './project.types'
 import { getMaxClipSeconds } from './clip-limit'
-import { createCompositionElement } from '../composition/composition.defaults'
+import { ELEMENT_TYPE_LABELS, createCompositionElement, normalizeCompositionElements } from '../composition/composition.defaults'
 import { applyRecipeToConfig } from '../recipes/apply-recipe'
 import { RECIPES } from '../recipes/recipes'
 import type { RecipeId } from '../recipes/recipes'
@@ -65,6 +66,11 @@ interface ProjectState {
   moveElementLayer: (id: string, direction: -1 | 1) => void
   replaceElements: (elements: CompositionElement[]) => void
   clearElements: () => void
+  resetElement: (id: string) => void
+  /** Copia a composição ativa para outra proporção, preservando a identidade dos elementos. */
+  copyCompositionTo: (aspect: AspectRatioId) => void
+  /** Esvazia somente a proporção ativa; as demais são preservadas. */
+  resetCompositionForAspect: () => void
   selectElement: (id: string | null) => void
 
   /* ações — storyboard */
@@ -88,6 +94,59 @@ interface ProjectState {
 }
 
 /** Revoga object URLs antigos ao substituir assets (evita vazamento de memória). */
+/** Grava a lista ativa também na proporção atual: trocar de formato nunca perde edição. */
+function withElements(config: ProjectConfig, elements: CompositionElement[]): ProjectConfig {
+  return {
+    ...config,
+    elements,
+    elementsByAspect: { ...(config.elementsByAspect ?? {}), [config.aspectRatio]: elements },
+  }
+}
+
+function cloneElements(elements: CompositionElement[]): CompositionElement[] {
+  return typeof structuredClone === 'function'
+    ? structuredClone(elements)
+    : (JSON.parse(JSON.stringify(elements)) as CompositionElement[])
+}
+
+/**
+ * Primeira vez em uma proporção: preserva identidade/conteúdo/estilo, mas usa
+ * a geometria nativa daquela proporção. Copiar 16:9 para 9:16 deixava textos
+ * largos e players achatados; o usuário ainda pode copiar um layout existente
+ * explicitamente pelo painel de composição.
+ */
+function seedElementsForAspect(elements: CompositionElement[], aspect: AspectRatioId): CompositionElement[] {
+  const ratio = aspect === '9:16' ? 9 / 16 : aspect === '1:1' ? 1 : 16 / 9
+  let textIndex = 0
+  return elements.map((element) => {
+    const base = createCompositionElement(element.type, ratio, { id: element.id })
+    const seeded: CompositionElement = {
+      ...element,
+      x: base.x,
+      y: base.y,
+      width: base.width,
+      height: base.height,
+    }
+    if (element.type === 'text') {
+      seeded.y = Math.min(70, base.y + textIndex * 6.5)
+      textIndex += 1
+    }
+    return seeded
+  })
+}
+
+/** Compatibilidade com projetos antigos e com snapshots de undo. */
+function normalizeConfigCompositions(config: ProjectConfig): ProjectConfig {
+  const elements = normalizeCompositionElements(config.elements ?? [])
+  const map: Partial<Record<AspectRatioId, CompositionElement[]>> = {}
+  for (const aspect of ASPECT_RATIO_IDS) {
+    const list = config.elementsByAspect?.[aspect]
+    if (Array.isArray(list)) map[aspect] = normalizeCompositionElements(list)
+  }
+  map[config.aspectRatio] = elements
+  return { ...config, elements, elementsByAspect: map }
+}
+
 function revoke(url: string | null | undefined): void {
   if (url) {
     try {
@@ -107,7 +166,7 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
   coverPalette: null,
   selectedElementId: null,
 
-  setConfig: (config) => set({ config: fitStoryboard(config) }),
+  setConfig: (config) => set({ config: normalizeConfigCompositions(fitStoryboard(config)) }),
 
   applyRecipe: (id) =>
     set((state) => ({
@@ -155,7 +214,25 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
       return { config: { ...state.config, templateId: id } }
     }),
 
-  setAspect: (aspect) => set((state) => ({ config: { ...state.config, aspectRatio: aspect } })),
+  setAspect: (aspect) =>
+    set((state) => {
+      const current = state.config.aspectRatio
+      if (aspect === current) return state
+      // Guarda o estado da proporção atual antes de trocar. A chave ausente é
+      // semeada com uma cópia da composição atual (mesma identidade dos
+      // elementos) para o usuário nunca ver o palco vazio sem motivo; uma
+      // lista vazia existente é uma escolha explícita e é preservada.
+      const map: Partial<Record<AspectRatioId, CompositionElement[]>> = {
+        ...(state.config.elementsByAspect ?? {}),
+        [current]: state.config.elements,
+      }
+      const seeded = map[aspect] ?? seedElementsForAspect(state.config.elements, aspect)
+      map[aspect] = seeded
+      return {
+        config: { ...state.config, aspectRatio: aspect, elements: seeded, elementsByAspect: map },
+        selectedElementId: null,
+      }
+    }),
 
   setQuality: (quality) => set((state) => ({ config: { ...state.config, quality } })),
 
@@ -249,38 +326,61 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
     set((state) => {
       const ratio = state.config.aspectRatio === '9:16' ? 9 / 16 : state.config.aspectRatio === '1:1' ? 1 : 16 / 9
       const element = createCompositionElement(type, ratio, overrides)
+      const sameType = state.config.elements.filter((entry) => entry.type === type).length
+      if (overrides?.name === undefined) {
+        element.name = sameType === 0 ? ELEMENT_TYPE_LABELS[type] : `${ELEMENT_TYPE_LABELS[type]} ${sameType + 1}`
+      }
+      // Vários textos seguidos (artista, faixa, CTA) não podem nascer no mesmo Y.
+      if (type === 'text' && overrides?.y === undefined) {
+        element.y = Math.min(70, element.y + sameType * 6.5)
+      }
+      const elements = [...state.config.elements, element]
       return {
-        config: { ...state.config, elements: [...state.config.elements, element] },
+        config: withElements(state.config, elements),
         selectedElementId: element.id,
       }
     }),
 
   updateElement: (id, patch) =>
-    set((state) => ({
-      config: {
-        ...state.config,
-        elements: state.config.elements.map((element) => {
-          if (element.id !== id) return element
-          const next = { ...element, ...patch }
-          return {
-            ...next,
-            x: Math.max(-100, Math.min(200, next.x)),
-            y: Math.max(-100, Math.min(200, next.y)),
-            width: Math.max(1, Math.min(220, next.width)),
-            height: Math.max(0.5, Math.min(220, next.height)),
-            rotation: Math.max(-180, Math.min(180, next.rotation)),
-            opacity: Math.max(0, Math.min(1, next.opacity)),
-            fontSize: Math.max(0.5, Math.min(30, next.fontSize)),
-            tracking: Math.max(-2, Math.min(24, next.tracking)),
-            motionAmount: Math.max(0, Math.min(100, next.motionAmount)),
-          }
-        }),
-      },
-    })),
+    set((state) => {
+      let changed = false
+      const elements = state.config.elements.map((element) => {
+        if (element.id !== id) return element
+        changed = true
+        const next = { ...element, ...patch }
+        return {
+          ...next,
+          x: clampNumber(next.x, -100, 200, element.x),
+          y: clampNumber(next.y, -100, 200, element.y),
+          width: clampNumber(next.width, 1, 220, element.width),
+          height: clampNumber(next.height, 0.5, 220, element.height),
+          rotation: clampNumber(next.rotation, -180, 180, element.rotation),
+          opacity: clampNumber(next.opacity, 0, 1, element.opacity),
+          fontSize: clampNumber(next.fontSize, 0.5, 30, element.fontSize),
+          tracking: clampNumber(next.tracking, -2, 24, element.tracking),
+          lineHeight: clampNumber(next.lineHeight, 0.9, 2.4, element.lineHeight),
+          shadow: clampNumber(next.shadow, 0, 100, element.shadow),
+          borderWidth: clampNumber(next.borderWidth, 0, 8, element.borderWidth),
+          radius: clampNumber(next.radius, 0, 50, element.radius),
+          glow: clampNumber(next.glow, 0, 100, element.glow),
+          barCount: Math.round(clampNumber(next.barCount, 4, 96, element.barCount)),
+          samples: Math.round(clampNumber(next.samples, 8, 192, element.samples)),
+          sensitivity: clampNumber(next.sensitivity, 0, 3, element.sensitivity),
+          smoothing: clampNumber(next.smoothing, 0, 0.98, element.smoothing),
+          thickness: clampNumber(next.thickness, 0.15, 1, element.thickness),
+          motionAmount: clampNumber(next.motionAmount, 0, 100, element.motionAmount),
+        }
+      })
+      if (!changed) return state
+      return { config: withElements(state.config, elements) }
+    }),
 
   removeElement: (id) =>
     set((state) => ({
-      config: { ...state.config, elements: state.config.elements.filter((element) => element.id !== id) },
+      config: withElements(
+        state.config,
+        state.config.elements.filter((element) => element.id !== id),
+      ),
       selectedElementId: state.selectedElementId === id ? null : state.selectedElementId,
     })),
 
@@ -295,7 +395,10 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
         x: Math.min(100, source.x + 4),
         y: Math.min(100, source.y + 4),
       }
-      return { config: { ...state.config, elements: [...state.config.elements, copy] }, selectedElementId: copy.id }
+      return {
+        config: withElements(state.config, [...state.config.elements, copy]),
+        selectedElementId: copy.id,
+      }
     }),
 
   moveElementLayer: (id, direction) =>
@@ -306,16 +409,51 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
       if (index < 0 || target < 0 || target >= elements.length) return state
       const [item] = elements.splice(index, 1)
       elements.splice(target, 0, item)
-      return { config: { ...state.config, elements } }
+      return { config: withElements(state.config, elements) }
     }),
 
-  replaceElements: (elements) => set((state) => ({
-    config: { ...state.config, elements },
-    selectedElementId: elements[0]?.id ?? null,
-  })),
+  replaceElements: (elements) => {
+    const normalized = normalizeCompositionElements(elements)
+    set((state) => ({
+      config: withElements(state.config, normalized),
+      selectedElementId: normalized[0]?.id ?? null,
+    }))
+  },
 
   clearElements: () => set((state) => ({
-    config: { ...state.config, elements: [] },
+    config: withElements(state.config, []),
+    selectedElementId: null,
+  })),
+
+  resetElement: (id) =>
+    set((state) => {
+      const ratio = state.config.aspectRatio === '9:16' ? 9 / 16 : state.config.aspectRatio === '1:1' ? 1 : 16 / 9
+      const elements = state.config.elements.map((element) => {
+        if (element.id !== id) return element
+        const defaults = createCompositionElement(element.type, ratio)
+        return {
+          ...defaults,
+          id: element.id,
+          name: element.name,
+          text: element.text,
+          type: element.type,
+        }
+      })
+      return { config: withElements(state.config, elements) }
+    }),
+
+  copyCompositionTo: (aspect) =>
+    set((state) => {
+      const map: Partial<Record<AspectRatioId, CompositionElement[]>> = {
+        ...(state.config.elementsByAspect ?? {}),
+        [state.config.aspectRatio]: state.config.elements,
+        [aspect]: cloneElements(state.config.elements),
+      }
+      return { config: { ...state.config, elementsByAspect: map } }
+    }),
+
+  resetCompositionForAspect: () => set((state) => ({
+    config: withElements(state.config, []),
     selectedElementId: null,
   })),
 
@@ -559,6 +697,10 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
 
 function clamp(value: number, min: number, max: number): number {
   return Math.min(Math.max(value, min), max)
+}
+
+function clampNumber(value: number, min: number, max: number, fallback: number): number {
+  return Number.isFinite(value) ? Math.min(Math.max(value, min), max) : fallback
 }
 
 let sceneSeq = 0

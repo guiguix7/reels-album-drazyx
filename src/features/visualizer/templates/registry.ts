@@ -12,9 +12,11 @@ import { Template05 } from './t5'
 import { Layout06 } from './layout06'
 import { Layout07 } from './layout07'
 import { Layout08 } from './layout08'
+import { BlankTemplate } from './blank'
 
 /** Registro de todos os templates selecionáveis no Studio. */
 export const TEMPLATE_REGISTRY: Record<TemplateId, VisualTemplate> = {
+  blank: BlankTemplate,
   mirage: MirageTemplate,
   afterimage: AfterimageTemplate,
   void: VoidTemplate,
@@ -62,3 +64,6 @@ export const STYLE_LIST: TemplateEntry[] = [
 ]
 
 export const TEMPLATE_LIST: TemplateEntry[] = [...LAYOUT_LIST, ...STYLE_LIST]
+
+/** Base neutra, sem conteúdo assado: o usuário compõe só com Elementos. */
+export const BASE_LIST: TemplateEntry[] = [entry(BlankTemplate)]

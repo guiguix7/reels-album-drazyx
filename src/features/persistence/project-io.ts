@@ -1,5 +1,7 @@
-import type { ProjectConfig } from '../project/project.types'
+import type { AspectRatioId, CompositionElement, ProjectConfig } from '../project/project.types'
+import { ASPECT_RATIO_IDS } from '../project/project.types'
 import { DEFAULT_PROJECT } from '../project/project.defaults'
+import { normalizeCompositionElements } from '../composition/composition.defaults'
 
 export const PROJECT_SCHEMA_VERSION = 1
 
@@ -32,6 +34,18 @@ function isRecord(value: unknown): value is Record<string, unknown> {
  * com os defaults atuais; rejeita arquivos que não são deste app.
  */
 export function mergeProjectConfig(config: Partial<ProjectConfig>): ProjectConfig {
+  const aspectRatio = config.aspectRatio ?? DEFAULT_PROJECT.aspectRatio
+  const elements = normalizeCompositionElements(Array.isArray(config.elements) ? config.elements : [])
+  // Preserva composições independentes já salvas e garante que a proporção
+  // ativa aponte para a lista ativa (projetos antigos só tinham `elements`).
+  const map: Partial<Record<AspectRatioId, CompositionElement[]>> = {}
+  for (const aspect of ASPECT_RATIO_IDS) {
+    const list = config.elementsByAspect?.[aspect]
+    if (Array.isArray(list)) map[aspect] = normalizeCompositionElements(list)
+  }
+  // Projetos antigos sem composição continuam com o mapa vazio (nenhum dado
+  // fictício); o store garante o slot ativo ao carregar.
+  if (elements.length > 0 || Object.keys(map).length > 0) map[aspectRatio] = elements
   return {
     ...DEFAULT_PROJECT,
     ...config,
@@ -42,6 +56,8 @@ export function mergeProjectConfig(config: Partial<ProjectConfig>): ProjectConfi
     palette: { ...DEFAULT_PROJECT.palette, ...config.palette },
     visual: { ...DEFAULT_PROJECT.visual, ...config.visual },
     type: { ...DEFAULT_PROJECT.type, ...config.type },
+    elements,
+    elementsByAspect: map,
     storyboard: {
       ...DEFAULT_PROJECT.storyboard,
       ...config.storyboard,

@@ -47,14 +47,17 @@
 .elementBox {
   position: absolute;
   pointer-events: auto;
-  border: 1px dashed rgba(255, 255, 255, 0.45);
+  /* A caixa só aparece no hover/seleção: o palco deve mostrar a composição,
+     não uma grade de retângulos tracejados sobre ela. */
+  border: 1px dashed transparent;
   cursor: move;
   touch-action: none;
   outline: none;
 }
 
-.elementBox:hover {
-  border-color: rgba(255, 255, 255, 0.8);
+.elementBox:hover,
+.elementBox:focus-visible {
+  border-color: rgba(255, 255, 255, 0.55);
 }
 
 .elementBoxSelected {

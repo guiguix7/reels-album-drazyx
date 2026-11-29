@@ -1,4 +1,4 @@
-import { LAYOUT_LIST, STYLE_LIST } from '../../features/visualizer/templates/registry'
+import { BASE_LIST, LAYOUT_LIST, STYLE_LIST } from '../../features/visualizer/templates/registry'
 import type { TemplateEntry } from '../../features/visualizer/templates/registry'
 import { useProjectStore } from '../../features/project/project.store'
 import type { TemplateId } from '../../features/project/project.types'
@@ -31,6 +31,13 @@ export function TemplateGallery(): JSX.Element {
 
   return (
     <Panel title="Composição" hint="Oito layouts distintos; os presets originais continuam disponíveis como estilo.">
+      <p className={styles.galleryLabel}>Base para compor</p>
+      <div className={styles.gallery} role="listbox" aria-label="Escolher base sem conteúdo">
+        {BASE_LIST.map((entry, index) => (
+          <GalleryCard key={entry.id} entry={entry} index={index} selected={templateId === entry.id} />
+        ))}
+      </div>
+
       <p className={styles.galleryLabel}>Layouts</p>
       <div className={styles.gallery} role="listbox" aria-label="Escolher layout">
         {LAYOUT_LIST.map((entry, index) => (

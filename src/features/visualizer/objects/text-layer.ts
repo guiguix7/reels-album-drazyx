@@ -7,7 +7,7 @@ import { capTextWidth } from '../text-metrics'
  * Todo texto do vídeo é desenhado DENTRO do canvas (entra na gravação).
  */
 
-export type TextFont = 'title' | 'ui'
+export type TextFont = 'title' | 'ui' | 'serif' | 'mono'
 
 export interface TextStyle {
   font: TextFont
@@ -21,6 +21,13 @@ export interface TextStyle {
   /** Âncora da malha: 'center' (padrão) posiciona pelo centro; 'topLeft' pelo canto superior esquerdo. */
   anchor?: 'topLeft' | 'center'
   lineHeight: number
+  /** Sombra suave: 0–100 (0 desliga). */
+  shadow?: number
+  /** Fundo do bloco de texto (usado pelo inspetor de elementos). */
+  background?: {
+    fill: string
+    padFrac?: number
+  }
   uppercase?: boolean
   /** Quebra por palavras quando a linha excede a largura (títulos longos legíveis). */
   wrap?: boolean
@@ -37,11 +44,18 @@ export interface TextStyle {
 export interface TextLayerOptions {
   /** Resolução de desenho por unidade de mundo (nitidez). */
   pxPerUnit?: number
+  /**
+   * Ignora o limite de 60% da altura usado pela tipografia dos templates.
+   * Elementos editáveis precisam respeitar a largura numérica do inspetor.
+   */
+  allowWide?: boolean
 }
 
 const FAMILY: Record<TextFont, string> = {
   title: '"Space Grotesk", "Segoe UI", system-ui, sans-serif',
   ui: '"Inter", "Segoe UI", system-ui, sans-serif',
+  serif: 'Georgia, "Times New Roman", serif',
+  mono: '"JetBrains Mono", "Courier New", monospace',
 }
 
 /** Desenha texto com tracking manual e wrap; retorna canvas + métricas. */
@@ -101,7 +115,7 @@ export function drawTextCanvas(lines: string[], style: TextStyle, canvasPxWidth:
   }
 
   const lineHeightPx = chosenSize * style.lineHeight
-  const padFrac = style.panel?.padFrac ?? 0
+  const padFrac = style.panel?.padFrac ?? style.background?.padFrac ?? (style.background ? 0.05 : 0)
   const padX = canvasPxWidth * padFrac
   const padY = padX
   canvas.width = Math.max(2, Math.ceil(canvasPxWidth + padX * 2))
@@ -109,10 +123,11 @@ export function drawTextCanvas(lines: string[], style: TextStyle, canvasPxWidth:
   const ctx = canvas.getContext('2d')
   if (!ctx) return canvas
 
-  if (style.panel) {
-    ctx.fillStyle = style.panel.fill
+  const backgroundFill = style.panel?.fill ?? style.background?.fill
+  if (backgroundFill) {
+    ctx.fillStyle = backgroundFill
     ctx.fillRect(0, 0, canvas.width, canvas.height)
-    if (style.panel.border) {
+    if (style.panel?.border) {
       ctx.strokeStyle = style.panel.border
       ctx.lineWidth = Math.max(1, canvasPxWidth * 0.006)
       ctx.strokeRect(ctx.lineWidth / 2, ctx.lineWidth / 2, canvas.width - ctx.lineWidth, canvas.height - ctx.lineWidth)
@@ -121,6 +136,13 @@ export function drawTextCanvas(lines: string[], style: TextStyle, canvasPxWidth:
 
   ctx.font = `${style.weight} ${chosenSize}px ${fontStack}`
   ctx.textBaseline = 'top'
+  const shadow = style.shadow ?? 0
+  if (shadow > 0) {
+    const blur = (shadow / 100) * chosenSize * 0.55
+    ctx.shadowColor = 'rgba(4, 2, 8, 0.72)'
+    ctx.shadowBlur = blur
+    ctx.shadowOffsetY = blur * 0.28
+  }
   wrapped.forEach((text, index) => {
     const color = style.lineColors?.[index] ?? style.color
     ctx.fillStyle = color
@@ -155,11 +177,13 @@ export class TextLayer {
   private lines: string[] = []
   private style: TextStyle
   private pxPerUnit: number
+  private allowWide: boolean
   private unsubscribeFonts: () => void
 
   constructor(style: TextStyle, options: TextLayerOptions = {}) {
     this.style = style
     this.pxPerUnit = options.pxPerUnit ?? 180
+    this.allowWide = options.allowWide ?? false
     const geometry = new THREE.PlaneGeometry(1, 1)
     // Âncora topLeft: desloca a origem da malha para o canto superior esquerdo,
     // preservando o dimensionamento via scale (w, h) aplicado no redraw.
@@ -178,7 +202,7 @@ export class TextLayer {
   /** Define o texto (linhas) e a largura em unidades de mundo. Retorna altura de mundo. */
   set(lines: string[], worldWidth: number, stylePatch: Partial<TextStyle> = {}): number {
     this.lines = lines
-    this.worldWidth = capTextWidth(worldWidth)
+    this.worldWidth = this.allowWide ? Math.max(0, worldWidth) : capTextWidth(worldWidth)
     this.style = { ...this.style, ...stylePatch }
     this.redraw()
     return this.worldHeight

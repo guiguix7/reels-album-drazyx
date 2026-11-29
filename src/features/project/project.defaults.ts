@@ -23,6 +23,7 @@ export const VISUAL_LIMITS = {
 } as const
 
 export const TEMPLATE_IDS: TemplateId[] = [
+  'blank',
   'mirage',
   'afterimage',
   'void',
@@ -87,10 +88,13 @@ export const DEFAULT_PROJECT: ProjectConfig = {
   },
   storyboard: createDefaultStoryboard(),
   elements: [],
+  // Vazio: cada proporção é semeada a partir da composição atual na primeira troca.
+  elementsByAspect: {},
 }
 
 /** Valores padrão de cena por template — usado no botão "restaurar preset". */
 export const TEMPLATE_DEFAULT_VISUAL: Record<TemplateId, ProjectConfig['visual']> = {
+  blank: { ...DEFAULT_PROJECT.visual, intensity: 0.5, particleCount: 0, glow: 0.25, cameraSpeed: 0.2, glitch: 'off' },
   mirage: DEFAULT_PROJECT.visual,
   afterimage: { ...DEFAULT_PROJECT.visual, intensity: 0.8, particleCount: 0.35, cameraSpeed: 0.5, glitch: 'low' },
   void: { ...DEFAULT_PROJECT.visual, intensity: 0.5, particleCount: 0.15, glow: 0.3, grain: 0.5, cameraSpeed: 0.25, glitch: 'off' },

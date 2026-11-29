@@ -8,7 +8,7 @@ import {
   spectralFlux,
   TransientDetector,
 } from './audio.utils'
-import { detectRhythmFromBuffer } from './rhythm'
+import { analyzeLocalRhythm, invalidateAnalysis } from './audio-analysis'
 import type { AudioEngineMeta, AudioFrame } from './audio.types'
 import { BAR_COUNT } from './audio.types'
 
@@ -94,7 +94,7 @@ export class AudioEngine {
     // leem o relógio do próprio áudio (fonte de verdade) e disparam o fim.
     this.audio.addEventListener('timeupdate', () => this.checkClipEnd())
     this.clipTimer = window.setInterval(() => this.checkClipEnd(), 250)
-    this.startLoop()
+    this.setActive(true)
   }
 
   /* ---------- assinaturas de estado (uso com useSyncExternalStore) ---------- */
@@ -236,6 +236,7 @@ export class AudioEngine {
     this.audio.removeAttribute('src')
     this.audio.load()
     if (this.objectUrl) {
+      invalidateAnalysis(this.objectUrl)
       URL.revokeObjectURL(this.objectUrl)
       this.objectUrl = null
     }
@@ -298,16 +299,12 @@ export class AudioEngine {
    * Roda depois do ready; falhas só deixam o visual sem pulso de batida.
    */
   private async detectRhythm(): Promise<void> {
-    const ctx = this.ctx
     const url = this.objectUrl
-    if (!ctx || !url) return
+    if (!url) return
     const token = ++this.rhythmToken
     try {
-      const response = await fetch(url)
-      const data = await response.arrayBuffer()
-      const buffer = await ctx.decodeAudioData(data)
+      const result = await analyzeLocalRhythm(url)
       if (token !== this.rhythmToken) return
-      const result = detectRhythmFromBuffer(buffer)
       if (result.bpm > 0) {
         this.frame.bpm = result.bpm
         this.patchMeta({ bpm: result.bpm })
@@ -403,6 +400,13 @@ export class AudioEngine {
     return this.frame
   }
 
+  /** Pausa a análise quando a aba fica oculta (economia sem quebrar o relógio). O tempo
+   * do áudio continua sendo a fonte de verdade; o loop só não consome CPU/GPU enquanto
+   * não há necessidade de espaço para análise visível. */
+  handleVisibility(visible: boolean): void {
+    this.setActive(visible)
+  }
+
   /* ---------- loop de análise ---------- */
 
   private startLoop(): void {
@@ -411,6 +415,17 @@ export class AudioEngine {
       this.analyze()
     }
     this.rafHandle = requestAnimationFrame(tick)
+  }
+
+  /** Ativa/desativa o loop de análise. O app chama quando a aba ganha/perde visibilidade. */
+  setActive(active: boolean): void {
+    if (active && this.rafHandle == null) {
+      this.lastAnalysisTime = performance.now() / 1000
+      this.startLoop()
+    } else if (!active && this.rafHandle != null) {
+      cancelAnimationFrame(this.rafHandle)
+      this.rafHandle = null
+    }
   }
 
   private analyze(): void {
@@ -495,6 +510,7 @@ export class AudioEngine {
   /* ---------- limpeza ---------- */
 
   destroy(): void {
+    this.setActive(false)
     this.rhythmToken++
     if (this.rafHandle != null) cancelAnimationFrame(this.rafHandle)
     this.rafHandle = null
