@@ -20,6 +20,7 @@ export function RecordAction({
   const audioMeta = useProjectStore((s) => s.audioMeta)
   const config = useProjectStore((s) => s.config)
   const status = useRecorderStore((s) => s.status)
+  const progress = useRecorderStore((s) => s.progress)
   const readiness = getClipReadiness(config, audioMeta?.duration ?? null, MIN_CLIP_SECONDS)
   const busy = status === 'preparing' || status === 'recording' || status === 'processing'
   const [elapsed, setElapsed] = useState(0)
@@ -37,7 +38,9 @@ export function RecordAction({
   const actionLabel = config.productionMode === 'full' ? 'Gravar music video' : 'Gravar clipe'
   const label = busy
     ? status === 'recording'
-      ? `Gravando ${formatTimePrecise(elapsed)}`
+      ? progress != null
+        ? `Renderizando ${Math.round(progress * 100)}%`
+        : `Gravando ${formatTimePrecise(elapsed)}`
       : status === 'processing'
         ? 'Finalizando...'
         : 'Preparando...'

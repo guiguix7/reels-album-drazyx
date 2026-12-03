@@ -4,6 +4,8 @@ import { useProjectStore } from '../../features/project/project.store'
 import { getClipReadiness } from '../../features/project/project.types'
 import { MIN_CLIP_SECONDS } from '../../features/project/project.defaults'
 import { formatTimePrecise } from '../../lib/format-time'
+import { buildRecordingFileName } from '../../features/recording/file-name'
+import { isOfflineExportSupported } from '../../features/recording/offline-exporter'
 import { Button, Notice, Panel } from '../ui/ui'
 import styles from './panels.module.css'
 
@@ -31,6 +33,7 @@ export function RecordPanel({
   const status = useRecorderStore((s) => s.status)
   const statusMessage = useRecorderStore((s) => s.statusMessage)
   const error = useRecorderStore((s) => s.error)
+  const progress = useRecorderStore((s) => s.progress)
   const preview = useRecorderStore((s) => s.preview)
   const reset = useRecorderStore((s) => s.reset)
   const audioMeta = useProjectStore((s) => s.audioMeta)
@@ -38,9 +41,16 @@ export function RecordPanel({
   const readiness = getClipReadiness(config, audioMeta?.duration ?? null, MIN_CLIP_SECONDS)
   const isFull = config.productionMode === 'full'
   const busy = status === 'preparing' || status === 'recording' || status === 'processing'
+  const offline = isOfflineExportSupported()
+  const outputName = buildRecordingFileName({
+    artistName: config.type.artistName,
+    trackTitle: config.type.trackTitle,
+    clipSeconds: readiness.effective,
+    extension: offline ? 'mp4' : 'webm',
+  })
 
   return (
-    <Panel title="Gravação" hint={isFull ? 'Grava a faixa inteira em 16:9, com áudio sincronizado. Mantenha esta aba visível.' : 'Grava o Stage + áudio sincronizado. Mantenha esta aba visível.'}>
+    <Panel title="Gravação" hint={offline ? 'Renderiza o Stage em MP4 fora do tempo real; não precisa manter a aba visível.' : 'Grava o Stage + áudio sincronizado. Mantenha esta aba visível.'}>
       <div className={styles.recordRow}>
         {busy ? (
           <Button variant="danger" onClick={() => void onCancel()}>
@@ -62,8 +72,25 @@ export function RecordPanel({
 
       {statusMessage && STATUS_COPY[status] ? (
         <Notice tone="info">
-          {isFull && status === 'recording' ? 'Gravando a faixa inteira...' : STATUS_COPY[status]}
+          {isFull && status === 'recording' && !offline ? 'Gravando a faixa inteira...' : STATUS_COPY[status]}
+          {progress != null ? ` ${Math.round(progress * 100)}%` : ''}
         </Notice>
+      ) : null}
+      {progress != null ? (
+        <div className={styles.exportProgress} role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(progress * 100)}>
+          <span style={{ width: `${Math.max(0, Math.min(100, progress * 100))}%` }} />
+        </div>
+      ) : null}
+
+      {!busy && !preview ? (
+        <div className={styles.exportReview}>
+          <span className={styles.exportReviewTitle}>Revisar antes de exportar</span>
+          <span><b>Faixa:</b> {config.type.trackTitle.trim() || 'Sem título'}</span>
+          <span><b>Artista:</b> {config.type.artistName.trim() || 'Sem artista'}</span>
+          <span><b>Álbum:</b> {config.type.albumTitle.trim() || '—'}</span>
+          <span><b>Arquivo:</b> {outputName}</span>
+          <span><b>Formato:</b> {offline ? 'MP4 · H.264 + AAC · duração no cabeçalho' : 'WebM · gravação em tempo real'}</span>
+        </div>
       ) : null}
       {error ? <Notice tone="error">{error}</Notice> : null}
       {!readiness.recordable && status === 'idle' && readiness.reason ? (
@@ -101,7 +128,7 @@ export function RecordPanel({
               {preview.fileName}
             </span>
             <span className={styles.fileInfo}>
-              {preview.width}×{preview.height} · {formatTimePrecise(preview.durationSeconds)} · {bytesLabel(preview.sizeBytes)}
+              {preview.width}×{preview.height} · {formatTimePrecise(preview.durationSeconds)} · {bytesLabel(preview.sizeBytes)} · {preview.mimeType.includes('mp4') ? 'MP4' : 'WebM'}
             </span>
           </div>
           <div className={styles.previewActions}>

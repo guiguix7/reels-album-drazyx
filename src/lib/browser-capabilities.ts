@@ -11,11 +11,13 @@ export interface RecordingSupport {
 }
 
 const CANDIDATES: Array<{ mimeType: string; extension: string }> = [
+  // MP4 primeiro: é o container aceito por TikTok/Reels/Shorts. WebM fica
+  // como fallback para navegadores que só gravam VP8/VP9.
+  { mimeType: 'video/mp4;codecs=avc1.42E01E,mp4a.40.2', extension: 'mp4' },
+  { mimeType: 'video/mp4', extension: 'mp4' },
   { mimeType: 'video/webm;codecs=vp9,opus', extension: 'webm' },
   { mimeType: 'video/webm;codecs=vp8,opus', extension: 'webm' },
   { mimeType: 'video/webm;codecs=h264,opus', extension: 'webm' },
-  { mimeType: 'video/mp4;codecs=avc1.42E01E,mp4a.40.2', extension: 'mp4' },
-  { mimeType: 'video/mp4', extension: 'mp4' },
   { mimeType: 'video/webm', extension: 'webm' },
 ]
 

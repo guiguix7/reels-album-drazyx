@@ -4,13 +4,15 @@ import { useProjectStore } from '../project/project.store'
 import { getClipEnd, getClipReadiness, getOutputDimensions } from '../project/project.types'
 import { MIN_CLIP_SECONDS } from '../project/project.defaults'
 import { StageRecorder } from './recorder'
+import type { RecorderResult } from './recorder'
 import { useRecorderStore } from './recording.store'
 import { buildRecordingFileName } from './file-name'
 import { validateRecording } from './export-validation'
-import { beginVisualExport, endVisualExport } from '../visualizer/engine-registry'
+import { beginVisualExport, endVisualExport, getVisualEngine } from '../visualizer/engine-registry'
 import { buildExportManifest } from '../persistence/manifest.types'
 import { saveExportManifest } from '../persistence/db'
 import { estimateRecording } from './recording-preflight'
+import { exportClipOffline, isOfflineExportSupported } from './offline-exporter'
 
 function formatBytes(bytes: number): string {
   if (bytes >= 1_000_000_000) return `${(bytes / 1_000_000_000).toFixed(1)} GB`
@@ -20,8 +22,9 @@ function formatBytes(bytes: number): string {
 }
 
 /**
- * Orquestra o fluxo de gravação:
- * seek no trecho → inicia MediaRecorder (canvas + áudio) → playClip com auto-stop → Blob final.
+ * Orquestra o export:
+ * - WebCodecs/MP4: renderiza frame a frame fora do tempo real (padrão);
+ * - MediaRecorder: fallback em tempo real se o navegador não tiver WebCodecs.
  */
 export function useRecordingFlow(
   canvasRef: React.RefObject<HTMLCanvasElement | null>,
@@ -80,28 +83,104 @@ export function useRecordingFlow(
       navigatorDeviceMemory != null ? { deviceMemory: navigatorDeviceMemory } : undefined,
     )
     recStore.reset() // limpa preview anterior, se houver
-    recStore.setStatus('preparing', 'Preparando gravação...')
+    recStore.setStatus('preparing', 'Preparando exportação...')
     cancelledRef.current = false
 
     if (!estimate.seemsSafe && estimate.alternatives.length > 0) {
+      // Aviso honesto, sem bloquear: o usuário decide se quer seguir.
       recStore.setWarning(
-        `Esta gravação pode usar muita memória (~${formatBytes(estimate.estimatedMemoryBytes)}). ` +
+        `Esta exportação pode usar muita memória (~${formatBytes(estimate.estimatedMemoryBytes)}). ` +
           `Uma alternativa mais leve: ${estimate.alternatives[0].label}.`,
       )
-      recStore.setStatus('preparing', 'Preparando gravação (atenção à memória)...')
-      return
     }
 
     const exportDims = getOutputDimensions(config.aspectRatio, config.quality)
     recorderRef.current?.setCanvasSize(exportDims.width, exportDims.height)
-    // Export sempre em resolução cheia: preview adaptativo não reduz o arquivo.
+
+    const finishResult = async (result: RecorderResult): Promise<void> => {
+      if (cancelledRef.current) return
+      if (!result || result.blob.size === 0) {
+        recStore.setError('A gravação terminou sem conteúdo. Verifique se o Stage estava visível e tente novamente.')
+        return
+      }
+      const fileName = buildRecordingFileName({
+        artistName: config.type.artistName,
+        trackTitle: config.type.trackTitle,
+        clipSeconds: effective,
+        extension: result.extension,
+      })
+      const warnings = validateRecording(result, {
+        width: exportDims.width,
+        height: exportDims.height,
+        clipSeconds: effective,
+      })
+      recStore.setResult(result, fileName, warnings)
+      // Manifest local por export (auxiliar): falha de IndexedDB não invalida o arquivo.
+      void saveExportManifest(
+        buildExportManifest({
+          config,
+          fileName,
+          mimeType: result.mimeType,
+          sizeBytes: result.blob.size,
+          width: result.width,
+          height: result.height,
+          durationSeconds: result.durationSeconds,
+        }),
+      ).catch(() => undefined)
+    }
+
+    // Caminho padrão: renderização offline em MP4, mais rápida que tempo real.
+    if (isOfflineExportSupported()) {
+      const visualEngine = getVisualEngine()
+      if (!visualEngine) {
+        recStore.setError('O Stage não está pronto para exportar. Recarregue a página.')
+        return
+      }
+      const audioUrl = engine.getObjectUrl()
+      if (!audioUrl) {
+        recStore.setError('A URL do áudio não está disponível para exportação.')
+        return
+      }
+      // Garante que a engine já reflete o estado atual, mesmo se a aba estiver
+      // oculta e os efeitos do React ainda não tiverem rodado.
+      visualEngine.applyProjectConfig(config, meta.duration)
+      engine.pause()
+      recStore.setStatus('recording', 'Renderizando em MP4...')
+      recStore.setProgress(0)
+      try {
+        const result = await exportClipOffline({
+          engine: visualEngine,
+          audioUrl,
+          config,
+          clipStart: config.clipStart,
+          clipDuration: effective,
+          width: exportDims.width,
+          height: exportDims.height,
+          videoBitsPerSecond: config.quality === 'full' ? 12_000_000 : 6_000_000,
+          onProgress: (fraction) => recStore.setProgress(fraction),
+          isCancelled: () => cancelledRef.current,
+        })
+        recStore.setStatus('processing', 'Finalizando arquivo...')
+        await finishResult(result)
+      } catch (error) {
+        if (!cancelledRef.current) {
+          recStore.setError(
+            `Falha na exportação MP4: ${error instanceof Error ? error.message : 'erro desconhecido'}`,
+          )
+        }
+      } finally {
+        recStore.setProgress(null)
+      }
+      return
+    }
+
+    // Fallback raro (navegador sem WebCodecs): MediaRecorder em tempo real.
     beginVisualExport()
     let audioTrack: MediaStreamTrack | null = null
     try {
       audioTrack = engine.getRecordingTrack()
       if (!audioTrack) throw new Error('track de áudio indisponível')
       if (engine.getMeta().status !== 'playing') {
-        // contexto criado sob gesto: garanta resume para o áudio fluir na gravação
         await engine.ensureRunning()
       }
     } catch (err) {
@@ -127,35 +206,8 @@ export function useRecordingFlow(
       recStore.setStatus('processing', 'Finalizando arquivo...')
       try {
         const result = await recorderRef.current?.stop()
-        if (cancelledRef.current) return
-        if (!result || result.blob.size === 0) {
-          recStore.setError('A gravação terminou sem conteúdo. Verifique se o Stage estava visível e tente novamente.')
-          return
-        }
-        const fileName = buildRecordingFileName({
-          artistName: config.type.artistName,
-          trackTitle: config.type.trackTitle,
-          clipSeconds: effective,
-          extension: result.extension,
-        })
-        const warnings = validateRecording(result, {
-          width: exportDims.width,
-          height: exportDims.height,
-          clipSeconds: effective,
-        })
-        recStore.setResult(result, fileName, warnings)
-        // Manifest local por export (auxiliar): falha de IndexedDB não invalida o arquivo.
-        void saveExportManifest(
-          buildExportManifest({
-            config,
-            fileName,
-            mimeType: result.mimeType,
-            sizeBytes: result.blob.size,
-            width: result.width,
-            height: result.height,
-            durationSeconds: result.durationSeconds,
-          }),
-        ).catch(() => undefined)
+        if (cancelledRef.current || !result) return
+        await finishResult(result)
       } catch (err) {
         recStore.setError(`Falha ao finalizar a gravação: ${err instanceof Error ? err.message : 'erro desconhecido'}`)
       } finally {
@@ -178,7 +230,7 @@ export function useRecordingFlow(
     recStore.reset()
   }, [])
 
-  // Encerra com segurança ao desmontar (evita MediaRecorder preso).
+  // Encerra com segurança ao desmontar (evita MediaRecorder/encoder preso).
   useEffect(() => {
     const recorder = recorderRef.current
     return () => {

@@ -21,10 +21,13 @@ interface RecorderStore {
   statusMessage: string | null
   error: string | null
   warning: string | null
+  /** 0–1 durante o export offline; null quando não se aplica. */
+  progress: number | null
   preview: RecordedPreview | null
   setStatus: (status: RecorderStatus, statusMessage?: string | null) => void
   setError: (error: string) => void
   setWarning: (warning: string | null) => void
+  setProgress: (progress: number | null) => void
   setResult: (result: RecorderResult, fileName: string, warnings?: string[]) => void
   reset: () => void
 }
@@ -34,6 +37,7 @@ export const useRecorderStore = create<RecorderStore>((set, get) => ({
   statusMessage: null,
   error: null,
   warning: null,
+  progress: null,
   preview: null,
   setStatus: (status, statusMessage = null) =>
     set({ status, statusMessage, error: status === 'error' ? get().error : null, warning: status === 'error' ? null : get().warning }),
@@ -42,12 +46,14 @@ export const useRecorderStore = create<RecorderStore>((set, get) => ({
     warning: warning ?? state.warning,
     status: state.status,
   })),
+  setProgress: (progress) => set({ progress }),
   setResult: (result, fileName, warnings = []) => {
     const previous = get().preview
     if (previous) URL.revokeObjectURL(previous.url)
     set({
       status: 'done',
       warning: null,
+      progress: null,
       preview: {
         url: URL.createObjectURL(result.blob),
         fileName,
@@ -64,6 +70,6 @@ export const useRecorderStore = create<RecorderStore>((set, get) => ({
   reset: () => {
     const previous = get().preview
     if (previous) URL.revokeObjectURL(previous.url)
-    set({ status: 'idle', statusMessage: null, error: null, warning: null, preview: null })
+    set({ status: 'idle', statusMessage: null, error: null, warning: null, progress: null, preview: null })
   },
 }))

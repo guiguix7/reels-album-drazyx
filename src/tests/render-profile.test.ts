@@ -21,9 +21,11 @@ describe('render profile selection', () => {
 })
 
 describe('render profiles catalog', () => {
-  it('export força qualidade cheia de acabamento', () => {
+  it('export mantém resolução cheia e acabamento sem MSAA', () => {
     const p = RENDER_PROFILES.export
-    expect(p.finishSamples).toBe(4)
+    // MSAA 4× no pass de acabamento custa mais que o ganho visual em faixas
+    // longas; o perfil de export prioriza throughput.
+    expect(p.finishSamples).toBe(0)
     expect(p.finishHalfFloat).toBe(true)
     expect(p.finishEnabled).toBe(true)
     expect(p.maxScale).toBe(1)

@@ -23,3 +23,13 @@ export function beginVisualExport(): void {
 export function endVisualExport(): void {
   current?.endExport()
 }
+
+/** Export offline: para o loop e prepara o canvas para frames sob demanda. */
+export function beginVisualOfflineExport(): void {
+  current?.beginOfflineExport()
+}
+
+/** Export offline: restaura o loop de preview. */
+export function endVisualOfflineExport(): void {
+  current?.endOfflineExport()
+}

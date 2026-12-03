@@ -72,10 +72,12 @@ export const RENDER_PROFILES: Record<RenderProfileId, RenderProfile> = {
   export: {
     id: 'export',
     label: 'Export',
-    description: 'Resolução e qualidade cheias durante a gravação.',
+    description: 'Resolução cheia e acabamento estável; sem MSAA no pass final para encurtar faixas longas.',
     maxScale: 1,
     minScale: 1,
-    finishSamples: 4,
+    // O pass de acabamento roda em resolução cheia. MSAA 4× aqui custa mais
+    // que o ganho visual em faixas longas; 0 mantém grain/vignette/CA ativos.
+    finishSamples: 0,
     finishHalfFloat: true,
     finishEnabled: true,
     antialias: false,

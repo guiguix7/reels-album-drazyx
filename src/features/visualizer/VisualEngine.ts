@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import { getAudioEngine } from '../audio/AudioEngine'
+import type { AudioFrame } from '../audio/audio.types'
 import type { CompositionElement, PaletteSettings, TemplateId, TypeSettings, VisualSettings } from '../project/project.types'
 import { DEFAULT_PALETTE } from '../project/project.defaults'
 import type { SceneTransition, StoryboardConfig } from '../storyboard/storyboard.types'
@@ -15,6 +16,8 @@ import { CompositionLayer } from './objects/composition-layer'
 import { readDeviceCapabilities } from './device-capabilities'
 import { RenderProfileId, type RenderProfile, RENDER_PROFILES, chooseProfileFromCapabilities } from './render-profile'
 import { CAMERA_Z, VIEW_HEIGHT, fovForViewHeight } from './visual.types'
+import type { ProjectConfig } from '../project/project.types'
+import { getOutputDimensions } from '../project/project.types'
 import type { StageAssets, TemplateInstance } from './visual.types'
 
 /**
@@ -43,6 +46,7 @@ export class VisualEngine {
   private readonly adaptive = new AdaptiveResolution()
   private adaptiveEnabled = true
   private exportMode = false
+  private offlineExportMode = false
   private pausedMode = false
 
   private visual: VisualSettings
@@ -67,6 +71,8 @@ export class VisualEngine {
   private assets: StageAssets = { coverTexture: null, hasCover: false }
   private defaultCoverTexture: THREE.Texture | null = null
   private loadingImage: HTMLImageElement | null = null
+  private assetsReady: Promise<void> = Promise.resolve()
+  private resolveAssets: (() => void) | null = null
   private elements: CompositionElement[] = []
   private composition: CompositionLayer | null = null
 
@@ -140,6 +146,26 @@ export class VisualEngine {
     this.visual = visual
     this.openingVisual = visual
     this.type = type
+  }
+
+  /**
+   * Aplica uma configuração completa sem depender do ciclo de render do React.
+   * O batch usa isto para exportar mesmo com a aba em segundo plano, quando
+   * requestAnimationFrame fica pausado.
+   */
+  applyProjectConfig(config: ProjectConfig, audioDuration: number | null): void {
+    const dims = getOutputDimensions(config.aspectRatio, config.quality)
+    this.setResolution(dims.width, dims.height)
+    this.setConfig(config.visual, config.type)
+    this.setPalette(config.palette)
+    this.setCameraPreset(config.cameraPreset ?? 'auto', config.cameraIntensity ?? 1)
+    this.setStoryboard(config.storyboard, config.templateId)
+    this.setElements(config.elements)
+    const duration = audioDuration ?? Infinity
+    const end = Number.isFinite(duration)
+      ? Math.min(config.clipStart + config.clipDuration, duration)
+      : config.clipStart + config.clipDuration
+    this.setClip(config.clipStart, end)
   }
 
   setClip(start: number, end: number): void {
@@ -233,8 +259,13 @@ export class VisualEngine {
     if (!url) {
       this.assets.hasCover = false
       this.applyDefaultCover()
+      this.resolveAssets?.()
+      this.resolveAssets = null
       return
     }
+    this.assetsReady = new Promise<void>((resolve) => {
+      this.resolveAssets = resolve
+    })
     const image = new Image()
     this.loadingImage = image
     image.onload = () => {
@@ -247,12 +278,16 @@ export class VisualEngine {
       texture.needsUpdate = true
       this.assets = { coverTexture: texture, hasCover: true }
       this.rebuildCurrentTemplate()
+      this.resolveAssets?.()
+      this.resolveAssets = null
     }
     image.onerror = () => {
       // Origem bloqueou ou arquivo inválido: usa capa padrão sem travar.
       if (this.loadingImage !== image) return
       this.assets.hasCover = false
       this.applyDefaultCover()
+      this.resolveAssets?.()
+      this.resolveAssets = null
     }
     image.src = url
   }
@@ -275,6 +310,11 @@ export class VisualEngine {
     }
     this.assets = { coverTexture: this.defaultCoverTexture, hasCover: false }
     this.rebuildCurrentTemplate()
+  }
+
+  /** Espera a capa terminar de carregar antes de exportar o primeiro frame. */
+  whenAssetsReady(): Promise<void> {
+    return this.assetsReady
   }
 
   /* ---------- perfis e renderização ---------- */
@@ -374,6 +414,34 @@ export class VisualEngine {
     this.setProfile('export')
   }
 
+  /**
+   * Export offline: interrompe o loop de preview e renderiza frames sob
+   * demanda, sem esperar o relógio do áudio. O canvas continua no tamanho de
+   * saída para que o encoder capture a resolução cheia.
+   */
+  beginOfflineExport(): void {
+    this.offlineExportMode = true
+    this.stop()
+    this.beginExport()
+  }
+
+  /** Volta ao preview ao terminar (ou cancelar) o export offline. */
+  endOfflineExport(): void {
+    this.offlineExportMode = false
+    this.endExport()
+    this.start()
+  }
+
+  /**
+   * Renderiza um frame em um instante exato. Usado pelo exportador offline;
+   * não lê o elemento <audio> nem usa o delta do relógio de parede.
+   */
+  renderExportFrame(frame: AudioFrame, dt: number): void {
+    if (this.contextLost) return
+    this.time = frame.time
+    this.renderSceneFrame(frame, dt, false)
+  }
+
   /** Depois de gravar: volta ao preview adaptativo e ao perfil corrente. */
   endExport(): void {
     this.exportMode = false
@@ -395,6 +463,7 @@ export class VisualEngine {
   /* ---------- loop ---------- */
 
   start(): void {
+    if (this.offlineExportMode) return
     if (this.raf != null) return
     this.clock.start()
     this.lastRealFrameTime = performance.now()
@@ -449,6 +518,11 @@ export class VisualEngine {
     if (audioLoaded && frame.playing) this.time = frame.time
     else this.time += dt * (audioLoaded ? 0.25 : 1)
 
+    this.renderSceneFrame(frame, dt, true)
+  }
+
+  /** Corpo comum do preview e do export offline. */
+  private renderSceneFrame(frame: AudioFrame, dt: number, allowIdleSkip: boolean): void {
     const clipSpan = this.clip.end - this.clip.start
     const hasRange = clipSpan > 0.01 && frame.duration > 0
     // Sem áudio (ou com faixa inválida) o progresso fica em zero; antes ele
@@ -512,9 +586,9 @@ export class VisualEngine {
     if (frameChanged) this.unstableFrames = 0
     else this.unstableFrames += 1
 
-    const idlePaused = !audioLoaded || !frame.playing
+    const idlePaused = frame.duration <= 0 || !frame.playing
     const enoughIdleFrames = idlePaused && this.unstableFrames >= 4
-    if (this.pausedMode && enoughIdleFrames) return
+    if (allowIdleSkip && this.pausedMode && enoughIdleFrames) return
 
     // Acabamento global (grain/vignette/CA/glitch) — controlado por config + transientes.
     // Glitch e aberração só entram em transientes fortes. Antes qualquer
@@ -567,6 +641,7 @@ export class VisualEngine {
 
   /** Pausa quando a aba perde visibilidade (economia sem quebrar o relógio). */
   handleVisibility(visible: boolean): void {
+    if (this.offlineExportMode) return
     if (visible) this.start()
     else this.stop()
   }

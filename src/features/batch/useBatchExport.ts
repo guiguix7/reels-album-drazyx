@@ -5,20 +5,16 @@ import { getClipEnd, getOutputDimensions } from '../project/project.types'
 import { MIN_CLIP_SECONDS } from '../project/project.defaults'
 import { StageRecorder } from '../recording/recorder'
 import { buildBatchFileName } from './batch.utils'
-import { beginVisualExport, endVisualExport } from '../visualizer/engine-registry'
+import { beginVisualExport, endVisualExport, getVisualEngine } from '../visualizer/engine-registry'
 import { buildExportManifest } from '../persistence/manifest.types'
 import { saveExportManifest } from '../persistence/db'
 import { useBatchStore } from './batch.store'
-
-const waitFrame = (): Promise<void> =>
-  new Promise((resolve) => {
-    requestAnimationFrame(() => resolve())
-  })
+import { exportClipOffline, isOfflineExportSupported } from '../recording/offline-exporter'
 
 /**
- * Grava a fila do Batch Creator em sequência, reutilizando o mesmo pipeline do
- * botão de gravação: Stage + track de áudio real, auto-stop pelo tempo do áudio.
- * Cada job é uma configuração completa aplicada ao projeto e restaurada no fim.
+ * Exporta a fila do Batch Creator em sequência. Cada job usa o mesmo pipeline
+ * do botão principal: MP4 offline via WebCodecs (rápido) e MediaRecorder
+ * apenas como fallback. A configuração original volta ao fim.
  */
 export function useBatchExport(canvasRef: React.RefObject<HTMLCanvasElement | null>): {
   startBatch: () => Promise<void>
@@ -62,7 +58,7 @@ export function useBatchExport(canvasRef: React.RefObject<HTMLCanvasElement | nu
     const snapshot = project.config
 
     try {
-      await engine.ensureRunning()
+      if (!isOfflineExportSupported()) await engine.ensureRunning()
       const jobs = useBatchStore.getState().jobs
       for (let index = 0; index < jobs.length; index += 1) {
         if (cancelledRef.current) break
@@ -70,13 +66,12 @@ export function useBatchExport(canvasRef: React.RefObject<HTMLCanvasElement | nu
         const store = useBatchStore.getState()
         store.setActiveIndex(index)
 
-        // Aplica a configuração do job (layout, recipe, plataforma) e deixa o
-        // Stage consumir o estado antes de capturar o canvas.
+        // Aplica a configuração do job (layout, recipe, plataforma) direto na
+        // engine. Não usa requestAnimationFrame: com a aba em segundo plano o
+        // rAF pausa e o lote ficaria preso em "Na fila".
         useProjectStore.getState().setConfig(job.config)
-        await waitFrame()
-        await waitFrame()
-
         const config = useProjectStore.getState().config
+        getVisualEngine()?.applyProjectConfig(config, meta.duration)
         const clipEnd = getClipEnd(config, meta.duration)
         const seconds = clipEnd - config.clipStart
         if (seconds < MIN_CLIP_SECONDS) {
@@ -87,50 +82,67 @@ export function useBatchExport(canvasRef: React.RefObject<HTMLCanvasElement | nu
           continue
         }
 
-        const audioTrack = engine.getRecordingTrack()
-        if (!audioTrack) {
-          store.patchJob(job.id, { status: 'error', error: 'Track de áudio indisponível.' })
-          continue
-        }
-
-        const recorder = new StageRecorder()
-        recorderRef.current = recorder
         const dims = getOutputDimensions(config.aspectRatio, config.quality)
-        recorder.setCanvasSize(dims.width, dims.height)
-        beginVisualExport()
-        const started = recorder.start({
-          canvas,
-          fps: config.fps,
-          audioTrack,
-          videoBitsPerSecond: config.quality === 'full' ? 12_000_000 : 6_000_000,
-        })
-        if (!started.ok) {
-          endVisualExport()
-          store.patchJob(job.id, { status: 'error', error: started.error })
-          continue
-        }
-
+        const videoBitsPerSecond = config.quality === 'full' ? 12_000_000 : 6_000_000
         store.patchJob(job.id, { status: 'recording', error: null })
+
         try {
-          await new Promise<void>((resolve) => {
-            const timer = window.setTimeout(resolve, (seconds + 4) * 1000)
-            getAudioEngine().playClip(config.clipStart, clipEnd, () => {
-              window.clearTimeout(timer)
-              resolve()
+          let result
+          let realtime = false
+          if (isOfflineExportSupported()) {
+            const visual = getVisualEngine()
+            const audioUrl = engine.getObjectUrl()
+            if (!visual || !audioUrl) throw new Error('Stage ou áudio indisponível para exportar.')
+            result = await exportClipOffline({
+              engine: visual,
+              audioUrl,
+              config,
+              clipStart: config.clipStart,
+              clipDuration: seconds,
+              width: dims.width,
+              height: dims.height,
+              videoBitsPerSecond,
+              isCancelled: () => cancelledRef.current,
             })
-          })
-          getAudioEngine().pause()
+          } else {
+            realtime = true
+            const audioTrack = engine.getRecordingTrack()
+            if (!audioTrack) throw new Error('Track de áudio indisponível.')
+            const recorder = new StageRecorder()
+            recorderRef.current = recorder
+            recorder.setCanvasSize(dims.width, dims.height)
+            beginVisualExport()
+            const started = recorder.start({
+              canvas,
+              fps: config.fps,
+              audioTrack,
+              videoBitsPerSecond,
+            })
+            if (!started.ok) throw new Error(started.error)
+            await new Promise<void>((resolve) => {
+              const timer = window.setTimeout(resolve, (seconds + 4) * 1000)
+              getAudioEngine().playClip(config.clipStart, clipEnd, () => {
+                window.clearTimeout(timer)
+                resolve()
+              })
+            })
+            getAudioEngine().pause()
+            if (cancelledRef.current) {
+              await recorder.cancel()
+              throw new Error('Lote cancelado pelo usuário.')
+            }
+            result = await recorder.stop()
+          }
+
           if (cancelledRef.current) {
-            await recorder.cancel()
             store.patchJob(job.id, { status: 'error', error: 'Lote cancelado pelo usuário.' })
             break
           }
-          store.patchJob(job.id, { status: 'processing' })
-          const result = await recorder.stop()
           if (!result || result.blob.size === 0) {
-            store.patchJob(job.id, { status: 'error', error: 'A gravação terminou sem conteúdo.' })
+            store.patchJob(job.id, { status: 'error', error: 'A exportação terminou sem conteúdo.' })
             continue
           }
+          store.patchJob(job.id, { status: 'processing' })
           const fileName = buildBatchFileName({
             job,
             artistName: config.type.artistName,
@@ -161,14 +173,14 @@ export function useBatchExport(canvasRef: React.RefObject<HTMLCanvasElement | nu
               durationSeconds: result.durationSeconds,
             }),
           ).catch(() => undefined)
+          if (realtime) endVisualExport()
         } catch (error) {
-          await recorder.cancel()
+          endVisualExport()
           store.patchJob(job.id, {
             status: 'error',
-            error: error instanceof Error ? error.message : 'Falha ao gravar este job.',
+            error: error instanceof Error ? error.message : 'Falha ao exportar este job.',
           })
         } finally {
-          endVisualExport()
           recorderRef.current = null
         }
       }
