@@ -37,12 +37,26 @@ Relatório detalhado: `docs/qa/QA_REPORT.md`.
 - Seek reverso não encerra mais a gravação antes do áudio voltar ao início.
 - Exportação real validada com clique real: 1920×1080, 5,03 s, estéreo, sem avisos.
 
+### Quarta rodada — export offline em MP4 (2026-12-03)
+
+- Export principal passou de MediaRecorder em tempo real para **WebCodecs H.264 + AAC** com muxer
+  `mediabunny`, em MP4 `faststart`.
+- Frames renderizados em instantes fixos (`renderExportFrame`), sem `requestAnimationFrame`, sem
+  depender de aba visível e sem esperar a música tocar.
+- Análise de áudio offline por FFT no mesmo contrato `AudioFrame` do preview.
+- Duração, `avg_frame_rate` e `nb_frames` explícitos no container; metadados de título, artista,
+  álbum e CTA.
+- Painel de gravação mostra revisão de título/artista/álbum, nome do arquivo, formato e progresso %.
+- Batch usa o mesmo exportador e aplica a configuração direto na engine; 3 jobs rodaram com a aba
+  oculta, algo que o `requestAnimationFrame` anterior bloqueava.
+- Perfil de export sem MSAA 4× e encoder em `latencyMode: 'realtime'` para encurtar faixas longas.
+
 Números desta execução:
 
 - `npm run typecheck`: 0 erros
 - `npm run lint`: 0 warnings
-- `npm run test`: **199/199 em 36 arquivos**
-- `npm run build`: 883,29 kB / 243,91 kB gzip (5,57 s)
+- `npm run test`: **202/202 em 37 arquivos**
+- `npm run build`: 1.145,71 kB / 311,14 kB gzip (5,14 s)
 
 ## Índice de fases
 

@@ -123,7 +123,27 @@ Não se trata de remover funcionalidades criativas, mas de reduzir o custo de ex
 - Glitch só em transientes fortes e com deslocamento reduzido; chroma menor;
   scanlines fixas. O objetivo é textura, não sensação de falha/piscada.
 
-## 21. Validação de exportação
+## 21. Export offline em MP4
+- O caminho principal não usa mais `MediaRecorder`: WebCodecs codifica H.264/AAC e o muxer
+  Mediabunny grava MP4 `faststart` com duração, taxa de frames e metadados.
+- Os frames são desenhados em timestamps fixos (`renderExportFrame`), com `dt = 1/fps`. Isso torna o
+  export determinístico e independente de aba visível/rAF, além de mais rápido que tempo real.
+- A análise do áudio também é offline (FFT sobre o PCM do trecho), mantendo o mesmo `AudioFrame`
+  consumido pelos templates.
+- `StageRecorder`/`MediaRecorder` permanece apenas como fallback para navegador sem WebCodecs.
+
+## 22. Títulos e duração no arquivo
+- O MP4 recebe `title`, `artist`, `album`, `comment` e data; o painel mostra esses campos e o nome
+  final antes de exportar.
+- A duração vem do número de frames e do buffer de áudio, não de um relógio de parede. O `ffprobe`
+  encontra `duration`, `avg_frame_rate` e `nb_frames` — o `.webm` antigo não tinha nenhum deles.
+
+## 23. Batch sem requestAnimationFrame
+- O batch aplica `applyProjectConfig()` direto na engine em vez de esperar dois frames do React.
+- Motivo: com a aba oculta o rAF pausa, e a fila ficava presa em “Na fila” antes do primeiro job.
+- O MP4 offline não usa rAF, então o lote continua com a aba em segundo plano.
+
+## 24. Validação de exportação
 - Dimensões e áudio foram conferidos fora do estado interno do app: `<video>`
   para `videoWidth`/`videoHeight` e `decodeAudioData` para canais/duração.
 - `ffprobe` não está disponível no ambiente; essa limitação está registrada no

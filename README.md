@@ -117,16 +117,19 @@ carregado e trecho válido.
 
 ## Como a gravação funciona
 
-- Vídeo: `HTMLCanvasElement.captureStream(fps)` do canvas do Stage — nenhum painel, moldura, cursor ou
-  indicador de REC entra no arquivo.
-- Áudio: track do `MediaStreamAudioDestinationNode`, ligada antes do volume de monitoração (mudar o
-  volume do monitor não altera o áudio gravado).
-- As duas tracks formam um único `MediaStream` entregue ao `MediaRecorder`.
-- O tempo da faixa (`audio.currentTime`) é a fonte de verdade do progresso e do stop automático — não há
-  timer independente para a timeline.
-- Codecs testados por `MediaRecorder.isTypeSupported()`: VP9/Opus → VP8/Opus → WebM → MP4 (se existir).
-  O formato real gerado aparece no painel e define a extensão do arquivo.
-- Nome do arquivo: `Drazyx_Wake-Up_Slowed-Reverb_<Ns>_Visualizer.<ext>`.
+- **Padrão (MP4 offline):** o trecho é decodificado localmente, cada frame é renderizado em um instante
+  fixo do áudio e codificado com WebCodecs em **H.264 + AAC**. O arquivo é montado com `mediabunny` em
+  MP4 `faststart`, com duração e taxa de frames explícitas.
+- O export **não depende de `requestAnimationFrame` nem de aba visível**: a renderização avança frame a
+  frame, mais rápido que o tempo real quando o encoder de hardware acompanha.
+- O áudio vem do PCM decodificado do trecho (não do monitor), então mudar o volume do monitor não altera
+  o arquivo. Os frames de análise são gerados por FFT offline no mesmo contrato do preview.
+- Metadados gravados no MP4: título da faixa, artista, álbum, CTA e data. O painel de gravação mostra o
+  nome final, formato e duração antes de exportar para revisão.
+- **Fallback:** navegadores sem WebCodecs usam `MediaRecorder` (`captureStream` + track de áudio), com
+  MP4 quando disponível e WebM como último recurso. Nesse caminho a aba precisa ficar visível.
+- O tempo do áudio é a fonte de verdade do progresso e do stop automático.
+- Nome do arquivo: `Drazyx_Wake-Up_Slowed-Reverb_<Ns>_Visualizer.mp4`.
 - Tracks, timers e Object URLs são liberados ao finalizar, cancelar ou desmontar.
 
 ## Paleta e ritmo
@@ -148,10 +151,10 @@ carregado e trecho válido.
 
 ## Formatos e limitações
 
-- **WebM (VP9/VP8 + Opus)** é o formato confiável no Chrome/Edge. MP4 não é garantido; a detecção é feita
-  em runtime e nunca é assumida.
-- Enquanto grava, **mantenha a aba visível**: o navegador pausa `requestAnimationFrame` em abas ocultas,
-  o que interrompe os frames do canvas.
+- O formato principal é **MP4 (H.264/AAC)**, que carrega duração e taxa de frames no cabeçalho; é o
+  caminho recomendado para TikTok, Reels e Shorts. WebM só aparece no fallback.
+- O export offline exige WebCodecs com H.264/AAC (Chrome/Edge atuais). Sem isso, o app volta ao
+  `MediaRecorder` e avisa que a aba precisa ficar visível.
 - A gravação captura o Stage na resolução escolhida; GPUs fracas podem não sustentar 1080×1920 a 30 fps —
   use 720×1280.
 - Fechar ou recarregar a aba durante a gravação descarta o arquivo.
@@ -160,10 +163,10 @@ carregado e trecho válido.
   retomado por gesto do usuário.
 - A gravação gera um arquivo por vez; o lote baixa um link por job (não há ZIP nem download automático
   em massa).
-- No modo Music video os chunks do MediaRecorder ficam em memória até o download; faixas muito longas
-  exigem RAM livre proporcional ao tempo e à resolução. O pipeline foi validado com a faixa completa de
-  02:27 em 1920×1080 (VP9/Opus, 134 MB). Nesta máquina a captura longa rendeu ~10,6 fps reais
-  (1.571 frames / 147,49 s), não os 30 fps nominais; um clipe curto de 8 s não apresentou avisos.
+- O MP4 final é montado em memória até o download; faixas muito longas exigem RAM livre proporcional ao
+  tempo e à resolução. Faixas de 8 min podem consumir centenas de MB.
+- A exportação offline foi medida em clipes de 5 s, 10 s e 30 s; faixas de 8 min não foram executadas
+  nesta rodada. O tempo cai com encoder de hardware, mas continua proporcional ao número de frames.
 - A auditoria visual dos oito layouts foi feita em um contact sheet (`docs/qa/layouts-audit.jpg`),
   não em screenshots nativos por layout. Codecs não foram re-testados após essa revisão e não houve
   medição de performance em GPU fraca.

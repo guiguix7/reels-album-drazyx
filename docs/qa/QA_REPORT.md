@@ -224,6 +224,46 @@ O vídeo de teste `tests_videos/DRAZYX VISUALIZER STUDIO - Brave 2026-11-28 23-1
 - O layout T5 continua sendo um template com conteúdo próprio; para composição 100% em Elementos, use **BASE LIVRE**.
 - A gravação foi validada com clique real; cliques sintéticos via automação não contam como gesto de usuário para o autoplay do áudio.
 
-## 14. Conclusão
+## 14. Quarta rodada — export offline, MP4 e duração
 
-A personalização e as três composições independentes funcionam no fluxo real, e a exportação entrega arquivos com as dimensões e o áudio esperados. As pendências são de ambiente (hardware físico, ffprobe, aba visível) e de escopo (export longo, diff visual automatizado), não de funcionalidade quebrada conhecida.
+O `.webm` enviado (`tests_videos/d6c09e47-0a29-478d-ad5e-be90b328c3e7.webm`) foi inspecionado com `ffprobe`: VP9/Opus, 1080×1920, 25,6 MB, mas **sem `duration` no format**, `avg_frame_rate=0/0` e `r_frame_rate=1000/1`. É exatamente o tipo de container que plataformas como TikTok leem como “sem duração” ou recusam. O `MediaRecorder` grava um WebM fragmentado em tempo real e não escreve a duração final no cabeçalho.
+
+### O que mudou
+
+| Antes | Depois |
+|---|---|
+| `MediaRecorder` em tempo real, frame a frame, dependente de aba visível | WebCodecs renderiza timestamps fixos fora do tempo real (`renderExportFrame`) |
+| WebM VP9/Opus sem duração no cabeçalho | MP4 H.264/AAC `faststart` com `duration`, `avg_frame_rate` e `nb_frames` |
+| Nome/formato só apareciam depois de gravar | Painel mostra título, artista, álbum, nome do arquivo, formato e duração antes de exportar |
+| Sem metadados de faixa | `title`, `artist`, `album`, `comment` e data gravados no MP4 |
+| Batch preso em “Na fila” com aba oculta | Configuração aplicada direto na engine, sem `requestAnimationFrame` |
+
+### Verificação com `ffprobe`
+
+- MP4 16:9: **1920×1080**, H.264 High/level 4, **30/1 fps**, 300 frames, **10,000 s** de vídeo, AAC 48 kHz estéreo, **10,005 s** de format.
+- MP4 9:16: **1080×1920**, H.264, **30/1 fps**, 150 frames, **5,000 s**, AAC 48 kHz estéreo.
+- Metadados lidos do arquivo: `title=WAKE UP (SLOWED + REVERB)`, `artist=DRAZYX`, `album=MY MIRAGE (WAKE UP REMIXES)`, `comment=LISTEN NOW · LINK IN BIO`.
+- Frames extraídos em 0 s, 5 s e 10 s têm hashes diferentes e mostram espectro/progresso/transporte evoluindo; áudio com `mean_volume=-12,9 dB` e `max_volume=-1,5 dB`.
+- Lote de 3 jobs (T3/T4/T5) rodou com `document.visibilityState="hidden"` e entregou três MP4 de 5 s.
+
+### Desempenho medido no navegador
+
+| Trecho | Tempo de export | Ganho vs. tempo real |
+|---|---|---|
+| 10 s, 1920×1080, T5 | 6,91 s | ~1,45× |
+| 5 s, 1080×1920, T5 | 4,01 s | ~1,25× |
+| 5 s, 1920×1080, com capa | 5,02 s | inicialização/decodificação dominam |
+
+O gargalo restante é o encoder H.264, não o render: no teste de 5 s, ~2,53 s foram encode e ~0,21–0,59 s render. Por isso o perfil de export usa `latencyMode: 'realtime'`, encoder de hardware preferencial e sem MSAA 4×. Extrapolando o ganho de 1,45×, uma faixa de 8 min levaria ~5,5 min; **os 8 min reais não foram executados nesta rodada**.
+
+### Limitações
+
+- O caminho offline exige WebCodecs com H.264/AAC (Chrome/Edge atuais). Sem isso, o fallback MediaRecorder continua em tempo real e pode gerar WebM sem duração.
+- O MP4 é montado em memória (`BufferTarget`) até o download; 8 min em 1080p podem ocupar centenas de MB de RAM.
+- O áudio é decodificado inteiro com `decodeAudioData` antes do recorte; faixas muito longas têm pico de memória proporcional.
+- A duração de áudio pode exceder a de vídeo em ~5–16 ms por padding do AAC; o format assume o maior stream.
+- Não houve upload real para TikTok/Reels/Shorts; a compatibilidade foi verificada pelos campos que os validadores usam (`duration`, `avg_frame_rate`, codecs, `faststart`).
+
+## 15. Conclusão
+
+A personalização e as três composições independentes funcionam no fluxo real. A exportação agora entrega MP4 com duração e taxa de frames explícitas, metadados de faixa e render offline mais rápido que o tempo real no trecho medido. As pendências são de escopo (faixa completa de 8 min, upload real nas plataformas) e de hardware (desempenho do encoder em máquinas modestas), não de funcionalidade quebrada conhecida.

@@ -1,5 +1,16 @@
 # TASKS — Linha de performance
 
+## Quarta rodada — export offline MP4 (concluída em 2026-12-03)
+- [x] Diagnosticar o `.webm` enviado: sem `duration`, `avg_frame_rate=0/0`, VP9/Opus
+- [x] Implementar export WebCodecs H.264/AAC com muxer MP4 faststart
+- [x] Renderizar frames por timestamp fixo, sem tempo real nem rAF
+- [x] Gerar análise de áudio offline (FFT) no contrato do preview
+- [x] Gravar duração, taxa de frames e metadados de título/artista/álbum
+- [x] Mostrar revisão do título e do nome do arquivo antes de exportar
+- [x] Aplicar configuração direto na engine no batch (funciona com aba oculta)
+- [x] Reduzir MSAA do perfil de export e ativar preset rápido do encoder
+- [x] Validar MP4 16:9, 9:16 e lote de 3 jobs com ffprobe
+
 ## Terceira rodada — espectro/flicker/atmosfera (concluída em 2026-11-29)
 - [x] Analisar o vídeo de teste quadro a quadro com ffmpeg
 - [x] Trocar o FFTBars do T5 pelo FlatSpectrum estável
