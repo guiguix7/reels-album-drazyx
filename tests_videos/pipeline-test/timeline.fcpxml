@@ -1,0 +1,184 @@
+<?xml version="1.0" ?>
+<xmeml version="4">
+    <project>
+        <name>Drazyx Pipeline Test</name>
+        <children>
+            <sequence id="sequence-1">
+                <name>Drazyx Pipeline Test</name>
+                <duration>206</duration>
+                <rate>
+                    <timebase>30</timebase>
+                    <ntsc>FALSE</ntsc>
+                </rate>
+                <media>
+                    <video>
+                        <format/>
+                        <track>
+                            <clipitem frameBlend="FALSE" id="clipitem-1">
+                                <file id="file-1">
+                                    <pathurl>d6c09e47-0a29-478d-ad5e-be90b328c3e7.webm</pathurl>
+                                    <name>d6c09e47-0a29-478d-ad5e-be90b328c3e7.webm</name>
+                                    <rate>
+                                        <timebase>30</timebase>
+                                        <ntsc>FALSE</ntsc>
+                                    </rate>
+                                    <duration>576</duration>
+                                    <timecode>
+                                        <rate>
+                                            <timebase>30</timebase>
+                                            <ntsc>FALSE</ntsc>
+                                        </rate>
+                                        <string>00:00:00:00</string>
+                                        <frame>0</frame>
+                                        <displayformat>NDF</displayformat>
+                                    </timecode>
+                                    <media>
+                                        <video/>
+                                        <audio/>
+                                    </media>
+                                </file>
+                                <name>Trecho_1</name>
+                                <rate>
+                                    <timebase>30</timebase>
+                                    <ntsc>FALSE</ntsc>
+                                </rate>
+                                <rate>
+                                    <timebase>30</timebase>
+                                    <ntsc>FALSE</ntsc>
+                                </rate>
+                                <duration>52</duration>
+                                <start>0</start>
+                                <end>52</end>
+                                <in>100</in>
+                                <out>152</out>
+                            </clipitem>
+                            <clipitem frameBlend="FALSE" id="clipitem-2">
+                                <file id="file-1"/>
+                                <name>Trecho_2</name>
+                                <rate>
+                                    <timebase>30</timebase>
+                                    <ntsc>FALSE</ntsc>
+                                </rate>
+                                <rate>
+                                    <timebase>30</timebase>
+                                    <ntsc>FALSE</ntsc>
+                                </rate>
+                                <duration>51</duration>
+                                <start>52</start>
+                                <end>103</end>
+                                <in>307</in>
+                                <out>358</out>
+                            </clipitem>
+                            <clipitem frameBlend="FALSE" id="clipitem-3">
+                                <file id="file-1"/>
+                                <name>Trecho_3</name>
+                                <rate>
+                                    <timebase>30</timebase>
+                                    <ntsc>FALSE</ntsc>
+                                </rate>
+                                <rate>
+                                    <timebase>30</timebase>
+                                    <ntsc>FALSE</ntsc>
+                                </rate>
+                                <duration>51</duration>
+                                <start>103</start>
+                                <end>154</end>
+                                <in>409</in>
+                                <out>460</out>
+                            </clipitem>
+                            <clipitem frameBlend="FALSE" id="clipitem-4">
+                                <file id="file-1"/>
+                                <name>Trecho_4</name>
+                                <rate>
+                                    <timebase>30</timebase>
+                                    <ntsc>FALSE</ntsc>
+                                </rate>
+                                <rate>
+                                    <timebase>30</timebase>
+                                    <ntsc>FALSE</ntsc>
+                                </rate>
+                                <duration>52</duration>
+                                <start>154</start>
+                                <end>206</end>
+                                <in>512</in>
+                                <out>564</out>
+                            </clipitem>
+                        </track>
+                    </video>
+                    <audio>
+                        <track>
+                            <clipitem frameBlend="FALSE" id="clipitem-5">
+                                <file id="file-1"/>
+                                <name>Trecho_1_audio</name>
+                                <rate>
+                                    <timebase>30</timebase>
+                                    <ntsc>FALSE</ntsc>
+                                </rate>
+                                <rate>
+                                    <timebase>30</timebase>
+                                    <ntsc>FALSE</ntsc>
+                                </rate>
+                                <duration>52</duration>
+                                <start>0</start>
+                                <end>52</end>
+                                <in>100</in>
+                                <out>152</out>
+                            </clipitem>
+                            <clipitem frameBlend="FALSE" id="clipitem-6">
+                                <file id="file-1"/>
+                                <name>Trecho_2_audio</name>
+                                <rate>
+                                    <timebase>30</timebase>
+                                    <ntsc>FALSE</ntsc>
+                                </rate>
+                                <rate>
+                                    <timebase>30</timebase>
+                                    <ntsc>FALSE</ntsc>
+                                </rate>
+                                <duration>51</duration>
+                                <start>52</start>
+                                <end>103</end>
+                                <in>307</in>
+                                <out>358</out>
+                            </clipitem>
+                            <clipitem frameBlend="FALSE" id="clipitem-7">
+                                <file id="file-1"/>
+                                <name>Trecho_3_audio</name>
+                                <rate>
+                                    <timebase>30</timebase>
+                                    <ntsc>FALSE</ntsc>
+                                </rate>
+                                <rate>
+                                    <timebase>30</timebase>
+                                    <ntsc>FALSE</ntsc>
+                                </rate>
+                                <duration>51</duration>
+                                <start>103</start>
+                                <end>154</end>
+                                <in>409</in>
+                                <out>460</out>
+                            </clipitem>
+                            <clipitem frameBlend="FALSE" id="clipitem-8">
+                                <file id="file-1"/>
+                                <name>Trecho_4_audio</name>
+                                <rate>
+                                    <timebase>30</timebase>
+                                    <ntsc>FALSE</ntsc>
+                                </rate>
+                                <rate>
+                                    <timebase>30</timebase>
+                                    <ntsc>FALSE</ntsc>
+                                </rate>
+                                <duration>52</duration>
+                                <start>154</start>
+                                <end>206</end>
+                                <in>512</in>
+                                <out>564</out>
+                            </clipitem>
+                        </track>
+                    </audio>
+                </media>
+            </sequence>
+        </children>
+    </project>
+</xmeml>

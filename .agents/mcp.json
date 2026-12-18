@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "ffmpeg": {
+      "command": "C:\\Users\\garao\\.venvs\\drazyx-media\\Scripts\\ffmpeg-mcp-lite.exe",
+      "args": []
+    }
+  }
+}
